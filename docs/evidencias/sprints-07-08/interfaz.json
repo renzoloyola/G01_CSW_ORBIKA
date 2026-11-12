@@ -1,0 +1,9 @@
+{
+  "fecha": "2026-11-12T17:07:06.497Z",
+  "entorno": "Edge, build Vite de producción, API/Auth simuladas",
+  "casos": [
+    "Resumen público de pedidos completados y cobertura de snapshots",
+    "Reporte de publicación enviado; comprador bloqueado del panel administrativo",
+    "Suspensión/reactivación, retiro reportado y auditoría desde cuenta administradora"
+  ]
+}
