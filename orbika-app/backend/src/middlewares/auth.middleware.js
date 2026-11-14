@@ -46,3 +46,11 @@ export function requireRole(...rolesPermitidos) {
     next();
   };
 }
+
+/** Bloquea cambios de cuenta y operaciones administrativas si fue suspendida. */
+export function requireActive(req, res, next) {
+  if (req.perfil?.activo === false) {
+    return res.status(403).json({ error: "La cuenta no está habilitada para esta acción.", code: "ACCOUNT_SUSPENDED" });
+  }
+  next();
+}

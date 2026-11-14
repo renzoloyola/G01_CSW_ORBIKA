@@ -16,6 +16,8 @@ const UpdatePassword = lazy(() => import("./pages/UpdatePassword"));
 const EditProduct = lazy(() => import("./pages/EditProduct"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 const Profile = lazy(() => import("./pages/Profile"));
+const Impact = lazy(() => import("./pages/Impact"));
+const AdminPanel = lazy(() => import("./pages/AdminPanel"));
 
 export default function App() {
   return (
@@ -44,6 +46,8 @@ export default function App() {
           <Route path="/recuperar-contrasena" element={<RecoverPassword />} />
           <Route path="/actualizar-contrasena" element={<UpdatePassword />} />
           <Route path="/mi-perfil" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
+          <Route path="/impacto" element={<Impact />} />
+          <Route path="/administracion" element={<ProtectedRoute rolRequerido="administrador"><AdminPanel /></ProtectedRoute>} />
           <Route
             path="/publicar"
             element={
@@ -111,6 +115,11 @@ export default function App() {
               <li>
                 <Link to="/catalogo" className="hover:text-amber transition-colors">
                   Explorar catálogo de alimentos
+                </Link>
+              </li>
+              <li>
+                <Link to="/impacto" className="hover:text-amber transition-colors">
+                  Conocer nuestro impacto
                 </Link>
               </li>
               <li>

@@ -23,7 +23,6 @@ function aColumnas(datos) {
 }
 
 export async function buscarProductos(filtros = {}, db = supabaseAdmin, hoy = fechaHoyLima()) {
-  // Aplica categoría, búsqueda, zona, precio y disponibilidad en la consulta al catálogo.
   for (const campo of ["busqueda", "zona", "orden"]) {
     if (filtros[campo] != null && typeof filtros[campo] !== "string") {
       throw new AppError(400, "VALIDATION_ERROR", "Los filtros de búsqueda no son válidos.");
@@ -60,17 +59,46 @@ export async function buscarProductos(filtros = {}, db = supabaseAdmin, hoy = fe
   return data || [];
 }
 
+export async function obtenerReputacionVendedor(vendedorId, db = supabaseAdmin) {
+  if (!vendedorId || typeof db?.from !== "function") return null;
+  try {
+    const query = db.from("pedidos");
+    if (typeof query?.select !== "function") return null;
+    const seleccionado = query.select("id, calificaciones(puntaje), detalle_pedidos!inner(productos!inner(vendedor_id))");
+    if (typeof seleccionado?.eq !== "function") return null;
+    const porVendedor = seleccionado.eq("detalle_pedidos.productos.vendedor_id", vendedorId);
+    if (typeof porVendedor?.eq !== "function") return null;
+    const resultado = await porVendedor.eq("estado", "completado");
+    if (resultado?.error || !Array.isArray(resultado?.data)) return null;
+    const puntajes = resultado.data
+      .flatMap((pedido) => {
+        const califs = Array.isArray(pedido?.calificaciones)
+          ? pedido.calificaciones
+          : pedido?.calificaciones ? [pedido.calificaciones] : [];
+        return califs.map((c) => Number(c?.puntaje));
+      })
+      .filter((p) => Number.isFinite(p) && p >= 1 && p <= 5);
+    const total = puntajes.length;
+    if (total === 0) return { promedio: null, total_calificaciones: 0 };
+    const promedio = Math.round((puntajes.reduce((acc, p) => acc + p, 0) / total) * 10) / 10;
+    return { promedio, total_calificaciones: total };
+  } catch {
+    return null;
+  }
+}
+
 export async function obtenerProducto(id, db = supabaseAdmin) {
   const { data, error } = await db.from("productos_con_descuento")
     .select("*, categorias(nombre), perfiles!productos_vendedor_id_fkey(nombre, nombre_negocio, ubicacion)")
     .eq("id", idValido(id, "Producto")).single();
   if (error && error.code !== "PGRST116") throw new AppError(502, "PRODUCT_QUERY_FAILED", "No se pudo cargar el producto. Reintenta en unos momentos.");
   if (error || !data) throw new AppError(404, "PRODUCT_NOT_FOUND", "Producto no encontrado.");
-  return data;
+  if (data.estado_publicacion !== "publicado") throw new AppError(404, "PRODUCT_NOT_FOUND", "Producto no encontrado.");
+  const reputacion = await obtenerReputacionVendedor(data.vendedor_id, db);
+  return reputacion ? { ...data, reputacion_vendedor: reputacion } : data;
 }
 
 export async function publicarProducto(actor, input, db = supabaseAdmin) {
-  // Solo un vendedor habilitado puede crear una oferta con campos ya validados.
   exigirVendedor(actor);
   const datos = validarProductoNuevo(input);
   const { data, error } = await db.from("productos")
@@ -80,7 +108,6 @@ export async function publicarProducto(actor, input, db = supabaseAdmin) {
 }
 
 export async function editarProducto(id, actor, input, db = supabaseAdmin) {
-  // Verifica que el producto pertenezca al vendedor y que no haya cambiado durante la edición.
   exigirVendedor(actor);
   const productoId = idValido(id, "Producto");
   const cambios = validarEdicionProducto(input);

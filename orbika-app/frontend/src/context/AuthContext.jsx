@@ -102,7 +102,6 @@ export function AuthProvider({ children }) {
   }
 
   async function guardarPerfil(datos) {
-    // Guarda el perfil asociado a la sesión y actualiza la navegación tras confirmar la API.
     exigirModoNormal();
     const { data } = await api.patch("/perfil", datos);
     setPerfil((actual) => actual?.id === data.id ? data : actual);

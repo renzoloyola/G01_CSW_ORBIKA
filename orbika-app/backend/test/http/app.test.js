@@ -11,10 +11,10 @@ function query(data) {
   return q;
 }
 beforeEach(() => {
-  vi.clearAllMocks();
+  vi.resetAllMocks();
   db.auth.getUser.mockImplementation(async (token) => ({ data: { user: { id: token } }, error: null }));
   db.from.mockImplementation((table) => table === "perfiles"
-    ? { select() { return this; }, eq(_field, id) { this.id = id; return this; }, async single() { return { data: { id: this.id, rol: this.id === "seller" ? "vendedor" : "comprador", activo: true }, error: null }; } }
+    ? { select() { return this; }, eq(_field, id) { this.id = id; return this; }, async single() { return { data: { id: this.id, rol: this.id === "admin" ? "administrador" : this.id === "seller" ? "vendedor" : "comprador", activo: this.id !== "suspended" }, error: null }; } }
     : query({ id: 1, comprador_id: "buyer", estado: "entregado", detalle_pedidos: [{ productos: { vendedor_id: "seller" } }] }));
 });
 describe("API HTTP con autenticación y persistencia controladas", () => {
@@ -28,6 +28,43 @@ describe("API HTTP con autenticación y persistencia controladas", () => {
   it("comprar sin sesión devuelve 401", async () => {
     expect((await request(app).post("/api/pedidos").send({})).status).toBe(401);
     expect(db.rpc).not.toHaveBeenCalled();
+  });
+  it("S7: el resumen público usa la consulta agregada persistida", async () => {
+    const resumen = { pedidos_completados: 2, unidades_revalorizadas: 3, kilogramos_estimados: 1, ahorro_estimado: 10 };
+    db.rpc.mockResolvedValue({ data: resumen, error: null });
+    const response = await request(app).get("/api/impacto");
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual(resumen);
+    expect(db.rpc).toHaveBeenCalledWith("resumen_impacto");
+  });
+  it("S8: el reporte exige cuenta activa y registra un solo motivo", async () => {
+    db.rpc.mockResolvedValue({ data: { id: 12, producto_id: 1, estado: "pendiente" }, error: null });
+    const response = await request(app).post("/api/productos/1/reportes")
+      .set("Authorization", "Bearer buyer")
+      .send({ motivo: "contenido_inapropiado", descripcion: "Revisar oferta" });
+    expect(response.status).toBe(201);
+    expect(db.rpc).toHaveBeenCalledWith("reportar_producto", {
+      p_reportante_id: "buyer", p_producto_id: 1,
+      p_motivo: "contenido_inapropiado", p_descripcion: "Revisar oferta",
+    });
+    db.rpc.mockClear();
+    const suspendido = await request(app).post("/api/productos/1/reportes")
+      .set("Authorization", "Bearer suspended").send({ motivo: "otro" });
+    expect(suspendido.status).toBe(403);
+    expect(db.rpc).not.toHaveBeenCalled();
+  });
+  it("S8: solo un administrador puede usar los endpoints administrativos", async () => {
+    const denegado = await request(app).get("/api/admin/cuentas").set("Authorization", "Bearer buyer");
+    expect(denegado.status).toBe(403);
+    expect(db.rpc).not.toHaveBeenCalled();
+    const id = "55555555-5555-4555-8555-555555555555";
+    db.rpc.mockResolvedValue({ data: { id, nombre: "Cuenta", rol: "comprador", activo: false }, error: null });
+    const autorizado = await request(app).patch(`/api/admin/cuentas/${id}/estado`)
+      .set("Authorization", "Bearer admin").send({ activo: false });
+    expect(autorizado.status).toBe(200);
+    expect(db.rpc).toHaveBeenCalledWith("admin_cambiar_estado_cuenta", {
+      p_admin_id: "admin", p_cuenta_id: id, p_activo: false,
+    });
   });
   it("foto de perfil: exige sesión y valida formato y tamaño para compradores", async () => {
     expect((await request(app).post("/api/perfil/foto").set("Content-Type", "image/png").send(Buffer.from("fake"))).status).toBe(401);
@@ -69,6 +106,42 @@ describe("API HTTP con autenticación y persistencia controladas", () => {
     expect(denied.status).toBe(403);
     const accepted = await request(app).patch("/api/pedidos/1/estado").set("Authorization", "Bearer buyer").send({ estado: "completado" });
     expect(accepted.status).toBe(200);
+  });
+
+  it("valida rol antes de usar RPC y traduce P0001 o expiración en PATCH /api/pedidos/:id/estado", async () => {
+    const wrongRole = await request(app).patch("/api/pedidos/1/estado").set("Authorization", "Bearer buyer").send({ estado: "preparando" });
+    expect(wrongRole.status).toBe(403);
+    expect(db.rpc).not.toHaveBeenCalled();
+
+    db.rpc.mockImplementation(async (fn) => {
+      if (fn === "expirar_pedidos_vencidos") return { data: 0, error: null };
+      if (fn === "cambiar_estado_pedido_transaccion") {
+        return { data: null, error: { code: "P0001", message: "El pedido no pertenece a este vendedor" } };
+      }
+      return { data: null, error: null };
+    });
+    const forbidden = await request(app).patch("/api/pedidos/1/estado").set("Authorization", "Bearer seller").send({ estado: "preparando" });
+    expect(forbidden.status).toBe(403);
+
+    db.rpc.mockImplementation(async (fn) => {
+      if (fn === "expirar_pedidos_vencidos") return { data: 1, error: null };
+      if (fn === "cambiar_estado_pedido_transaccion") {
+        return { data: { id: 1, estado: "cancelado", motivo_cancelacion: "Cancelado automáticamente: venció el plazo de 6 horas para el recojo" }, error: null };
+      }
+      return { data: null, error: null };
+    });
+    const expired = await request(app).patch("/api/pedidos/1/estado").set("Authorization", "Bearer buyer").send({ estado: "completado" });
+    expect(expired.status).toBe(409);
+    expect(expired.body.code).toBe("ORDER_EXPIRED");
+
+    db.rpc.mockImplementation(async (fn) => {
+      if (fn === "expirar_pedidos_vencidos") return { data: 0, error: null };
+      if (fn === "cambiar_estado_pedido_transaccion") return { data: { id: 1, estado: "completado" }, error: null };
+      return { data: null, error: null };
+    });
+    const ok = await request(app).patch("/api/pedidos/1/estado").set("Authorization", "Bearer buyer").send({ estado: "completado" });
+    expect(ok.status).toBe(200);
+    expect(ok.body.estado).toBe("completado");
   });
   it("rechaza una imagen falsa y una que excede 5 MB", async () => {
     expect((await request(app).post("/api/imagenes").set("Authorization", "Bearer seller").set("Content-Type", "image/png").send(Buffer.from("texto"))).status).toBe(400);

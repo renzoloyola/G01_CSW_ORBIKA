@@ -1,6 +1,22 @@
 # Estado de implementación de ÓrbiKa
 
-Actualización del 02/11/2026: [sprints 5 y 6](sprints-05-06.md) incorporan perfil editable (CU-14), fotografía/dirección, visualización de la calificación registrada y controles de cancelación. La migración 005 está probada localmente y pendiente de aplicar en Supabase remoto. Las referencias posteriores a CU-14 pendiente corresponden al estado histórico.
+Actualización del 13/11/2026: se amplió el sprint 6 con método de pago y hora de
+recojo. Los pedidos nuevos vencen a las seis horas, reponen stock y notifican a
+las dos partes al cancelarse; el comprador ve el contador en «Mis pedidos».
+La migración 007 depende de la 006 y el trabajo automático requiere Supabase
+Cron/`pg_cron` más `supabase/cron/007_expirar_pedidos.sql`. No se aplicó en Supabase.
+
+Actualización del 12/11/2026: [sprints 7 y 8](sprints-07-08.md) incorporan
+indicadores de impacto basados en pedidos completados, reporte de publicaciones,
+gestión inicial de cuentas y auditoría administrativa. La regresión local pasó;
+la migración 006 depende de 005; las migraciones 005–007 están pendientes de
+aplicar en Supabase remoto. No se reconstruyen el peso ni el precio original que falten en pedidos
+históricos. La aceptación con Supabase remoto sigue pendiente.
+
+Actualización del 02/11/2026: [sprints 5 y 6](sprints-05-06.md) incorporan perfil
+editable (CU-14), fotografía/dirección, visualización de la calificación registrada
+y controles de cancelación. La migración 005 está probada localmente y pendiente
+de aplicar en Supabase remoto.
 
 Actualización del 30/10/2026: el [sprint 4](sprint-04.md) completa las comprobaciones
 locales de RF-07, refuerza la confirmación de compra y la validación de cantidad,
@@ -54,14 +70,20 @@ detalle y una clave de confirmación para controlar reintentos de compra.
 | CU-02 Acceso | AuthContext, ProtectedRoute, middleware | Sesión, cierre y permisos; administración de cuentas pendiente |
 | CU-03 Buscar | ProductList, producto.service, vista SQL | Filtros, orden y estados vacío/error; prioridad premium pendiente |
 | CU-04 Detalle | ProductDetail | Ficha y disponibilidad; promedio del vendedor pendiente |
-| CU-05 Comprar | Marketplace, pedido.service, RPC SQL | Pedido, stock, aviso e idempotencia; pago externo |
+| CU-05 Comprar | ProductDetail, pedido.service, RPC SQL | Método de pago y recojo programado; el pago se coordina fuera de ÓrbiKa |
 | CU-06 Calificar | OrderActions, pedido.service, calificaciones | Comprador, pedido completado, una calificación |
 | CU-07 Publicar | ProductForm, producto.service, imagen.service | Categoría activa, fecha futura, precios y foto JPG/PNG |
-| CU-08 Pedidos | MyOrders, OrderActions, pedido.service | Estados por participante; métricas básicas de completados |
+| CU-08 Pedidos | MyOrders, OrderCard, pedido.service | Estados por participante, contador y cancelación a las 6 horas |
 | CU-13 Recuperar | RecoverPassword, UpdatePassword, AuthContext | Formularios; TTL, correo y revocación efectiva requieren validación remota |
 | CU-17 Cancelar | OrderActions, RPC SQL | Creado/Preparando; devuelve stock y notifica una vez |
 | CU-19 Editar | EditProduct, ProductForm, producto.service | Campos permitidos y stock; identidad de oferta conservada |
-| CU-09, 10, 11, 12, 14, 15, 16, 18, 20, 21 | Sin módulos completos | Pendientes; no deben declararse aprobados |
+| CU-09 | Impact, `resumen_impacto()` | Indicadores iniciales acumulados; estadísticas completas pendientes |
+| CU-10 | `admin.routes`, `AdminPanel`, `admin_cambiar_estado_cuenta` | Suspensión/reactivación de compradores y vendedores; gestión integral pendiente |
+| CU-11 | Reportes de productos, `AdminPanel`, `admin_moderar_reporte` | Retiro/descartado con auditoría; moderación integral pendiente |
+| CU-12 | Sin exportación de reportes | Pendiente |
+| CU-14 | `Profile`, `perfil.routes`, migración 005 | Perfil editable por el titular; aceptación remota pendiente |
+| CU-15, 16, 20, 21 | Sin módulos completos | Pendientes; no deben declararse aprobados |
+| CU-18 | Reporte único de publicación, `AdminPanel` | Flujo inicial de reporte y revisión probado localmente; aceptación remota pendiente |
 
 La presencia de código en once casos no equivale a once casos aceptados en
 producción. CU-04, CU-08 y CU-13 tienen las limitaciones indicadas en la tabla.
@@ -74,10 +96,10 @@ producción. CU-04, CU-08 y CU-13 tienen las limitaciones indicadas en la tabla.
 | D02 Estados | Listo para entrega; completa el comprador | Validación con participantes reales |
 | D03 y D04 Disponibilidad | Publicado/Retirado, categoría/vendedor activos, stock y fecha de Lima | Interfaz administrativa para suspensión y retiro |
 | D05 Detalle e historia | Producto en detalle único; precios y peso de compra | Datos históricos previos desconocidos |
-| D06 Pago y entrega | Recojo/coordinada; importe de pedido | Mensajería de coordinación |
+| D06 Pago y entrega | Método de pago registrado, recojo/coordinada y plazo de seis horas | Pago y mensajería se coordinan fuera de ÓrbiKa |
 | D07 Impacto | Resúmenes solo de completados; se eliminan cifras ambientales ficticias | Estadísticas completas, período y cálculo de kg/ahorro |
 | D08 Calificación | Restricciones por comprador y pedido completado | Promedio público del vendedor |
-| D09 Suspensión | No nuevas compras/publicaciones/ediciones de cuenta inactiva | CU-10 y mensajería; completar/cancelar pedidos existentes sigue permitido |
+| D09 Suspensión | No nuevas compras/publicaciones/ediciones de cuenta inactiva; panel inicial de suspensión/reactivación | Gestión integral CU-10 y mensajería; completar/cancelar pedidos existentes sigue permitido |
 | D10, D11, D12 y D14 | Campos y permisos básicos sin declarar módulos completos | Moderación, categorías, suscripciones y exportación |
 | D13 Fotografías | JPG/PNG hasta 5 MB en Storage | Foto y edición de perfil |
 | D15 Integridad | Compra/cancelación atómicas; reintentos y stock conservados | Pruebas con múltiples conexiones Supabase |

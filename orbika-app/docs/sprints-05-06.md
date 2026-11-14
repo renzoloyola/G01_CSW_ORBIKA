@@ -1,6 +1,6 @@
 # Sprints 5 y 6: cancelación, confianza y perfil
 
-Implementación: 02/11/2026, Lima. Alcance tomado de Planificacion_Sprints_Orbika_G01, página 8: RF-17, RF-09 y RF-14; criterios CP-S05-01 y CP-S06-01 de la página 10.
+Implementación inicial: 02/11/2026, Lima. Alcance tomado de Planificacion_Sprints_Orbika_G01, página 8: RF-17, RF-09 y RF-14; criterios CP-S05-01 y CP-S06-01 de la página 10. Se amplió el sprint 6 para registrar pago y recojo con plazo máximo de seis horas.
 
 ## Sprint 5
 
@@ -16,11 +16,23 @@ Nueva ruta protegida `/mi-perfil`, accesible desde la navegación de escritorio 
 
 La calificación permanece ligada a un pedido completado y a su comprador. Se rechazan enteros fuera de 1–5, fracciones, booleanos, arreglos, pedidos pendientes, terceros y duplicados. La restricción única de la base resuelve dos escrituras concurrentes. El historial consulta y muestra la calificación registrada, también después de recargar, y deja de ofrecer el botón para calificar ese pedido. Los errores de conexión no se presentan como si fueran una calificación duplicada.
 
+### Ampliación del sprint 6: pago y recojo
+
+El checkout registra uno de estos métodos: efectivo al recojo, Yape, Plin o transferencia bancaria. Se registra una fecha y hora de recojo que debe caer dentro de las seis horas posteriores a la confirmación. El plazo de cancelación empieza al crear el pedido y vence exactamente seis horas después; marcarlo como entregado confirma que el comprador ya lo recogió.
+
+Las compras previas a la migración 007 mantienen método y hora de recojo sin registrar; no se les asigna un dato supuesto ni se les activa un contador retroactivo.
+
+Mientras el pedido esté creado, en preparación o listo para recojo, el comprador ve un contador regresivo en «Mis pedidos». Al vencer, el proceso de Supabase Cron cancela el pedido, registra el motivo, devuelve el stock y notifica al comprador y al vendedor en una transacción. El historial y los cambios de estado también procesan el vencimiento, para cubrir retrasos del trabajo programado.
+
+Los medios de pago se guardan para coordinar la operación; ÓrbiKa no procesa ni acredita pagos electrónicos.
+
 ## Instalación
 
-Aplicar **una sola vez** `supabase/migrations/005_profile_contact.sql` después de 001–004. Añade dirección y fotografía al perfil y el bucket público `orbika-perfiles`. No borra datos ni cambia los estados de los pedidos. Reiniciar el backend y reconstruir/reiniciar el frontend.
+Aplicar **una sola vez** `supabase/migrations/005_profile_contact.sql` después de 001–004. Añade dirección y fotografía al perfil y el bucket público `orbika-perfiles`. No borra datos ni cambia los estados de los pedidos.
 
-La migración se verificó en PostgreSQL local. **No se aplicó al Supabase remoto**; hasta aplicarla, el guardado de dirección/foto y su almacenamiento no están habilitados en ese entorno. Los archivos de fotografía cargados que nunca se vinculen a un perfil permanecen en Storage; su limpieza no forma parte de estos sprints.
+Para la ampliación de recojo, aplicar `supabase/migrations/007_pickup_payment_expiry.sql` después de la migración 006. Luego habilitar Supabase Cron/`pg_cron` y ejecutar `supabase/cron/007_expirar_pedidos.sql` una vez; registra un trabajo que revisa vencimientos cada minuto. Reiniciar el backend y reconstruir/reiniciar el frontend.
+
+La migración 005 se verificó en PostgreSQL local. **Las migraciones 005–007 y el trabajo Cron no se aplicaron al Supabase remoto**; hasta aplicar 005, el guardado de dirección/foto no está habilitado allí. Hasta aplicar 007 y programar Cron, los pedidos nuevos no guardan horario ni vencimiento ni se cancelan al agotarse el plazo. Los archivos de fotografía cargados que nunca se vinculen a un perfil permanecen en Storage; su limpieza no forma parte de estos sprints.
 
 ## Validación reproducible
 

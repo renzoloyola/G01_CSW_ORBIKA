@@ -1,5 +1,7 @@
+import { useEffect, useRef, useState } from "react";
 import OrderActions from "../OrderActions";
 import { Badge } from "../ui";
+import { etiquetaMetodoPago, tiempoRestanteTexto } from "../../pages/order.helpers";
 
 const ESTADOS = {
   creado: {
@@ -56,9 +58,32 @@ const ESTADOS = {
 };
 
 export default function OrderCard({ pedido, rol, onRefresh }) {
-  // Resume un pedido y entrega sus acciones al componente que valida permisos y cambios.
   const estadoConfig = ESTADOS[pedido.estado] || ESTADOS.creado;
   const esVendedor = rol === "vendedor";
+  const estadosPendientesDeRecojo = ["creado", "preparando", "listo_para_entrega"];
+  const fechaExpiracionMs = Date.parse(pedido.fecha_expiracion);
+  const mostrarContador = !esVendedor && estadosPendientesDeRecojo.includes(pedido.estado)
+    && Number.isFinite(fechaExpiracionMs);
+  const [ahora, setAhora] = useState(Date.now());
+  const actualizacionDeVencimiento = useRef(false);
+
+  useEffect(() => {
+    if (!mostrarContador) return undefined;
+    actualizacionDeVencimiento.current = false;
+    const actualizarContador = () => {
+      const tiempoActual = Date.now();
+      setAhora(tiempoActual);
+      if (tiempoActual >= fechaExpiracionMs && !actualizacionDeVencimiento.current) {
+        actualizacionDeVencimiento.current = true;
+        Promise.resolve(onRefresh?.()).catch(() => {});
+      }
+    };
+    actualizarContador();
+    const intervalo = window.setInterval(actualizarContador, 1000);
+    return () => window.clearInterval(intervalo);
+  }, [mostrarContador, fechaExpiracionMs, onRefresh, pedido.id]);
+
+  const tiempoRestante = mostrarContador ? Math.max(0, fechaExpiracionMs - ahora) : null;
 
   return (
     <article className="bg-card border border-sage/40 rounded-3xl shadow-card p-5 sm:p-6 transition-all hover:shadow-md">
@@ -86,7 +111,7 @@ export default function OrderCard({ pedido, rol, onRefresh }) {
             })}
           </p>
 
-          {/* Cantidad, importe y modalidad corresponden a los datos guardados en el pedido. */}
+          {/* Ficha técnica del pedido */}
           <div className="flex items-center gap-4 text-xs text-ink-soft pt-1 flex-wrap">
             <div className="bg-paper-warm/80 px-3 py-1.5 rounded-xl border border-sage/20">
               <span>Cantidad: </span>
@@ -110,7 +135,48 @@ export default function OrderCard({ pedido, rol, onRefresh }) {
                   : "Entrega coordinada"}
               </span>
             </div>
+
+            <div className="bg-paper-warm/80 px-3 py-1.5 rounded-xl border border-sage/20">
+              <span>Método de pago: </span>
+              <strong className="font-medium text-forest-deep">
+                {etiquetaMetodoPago(pedido.metodo_pago)}
+              </strong>
+            </div>
           </div>
+
+          {pedido.fecha_recojo && (
+            <p className="text-xs text-forest-deep bg-paper-warm/60 px-3 py-1.5 rounded-xl border border-sage/30 inline-block mt-1">
+              🕒 <strong>Recojo programado:</strong>{" "}
+              {new Date(pedido.fecha_recojo).toLocaleString("es-PE", {
+                timeZone: "America/Lima", day: "2-digit", month: "short",
+                hour: "2-digit", minute: "2-digit",
+              })} (hora de Perú)
+            </p>
+          )}
+
+          {mostrarContador && (
+            <div className={`mt-2 rounded-xl border px-3.5 py-3 ${
+              tiempoRestante > 0
+                ? "bg-amber/10 border-amber/35 text-forest-deep"
+                : "bg-terra-pale/60 border-terra/30 text-terra"
+            }`}>
+              <p className="text-[11px] font-semibold uppercase tracking-wide">
+                Tiempo restante para recoger
+              </p>
+              <p
+                role="timer"
+                aria-label={tiempoRestante > 0
+                  ? `Quedan ${tiempoRestanteTexto(tiempoRestante)} para recoger el pedido`
+                  : "El plazo de recojo venció; actualizando el pedido"}
+                className="font-mono text-xl font-bold tabular-nums"
+              >
+                {tiempoRestante > 0 ? tiempoRestanteTexto(tiempoRestante) : "Vencido; actualizando…"}
+              </p>
+              <p className="text-[11px]">
+                Al agotarse las 6 horas, el pedido se cancela y el stock se libera.
+              </p>
+            </div>
+          )}
 
           {/* Referencia de entrega si existe */}
           {pedido.referencia_entrega && (

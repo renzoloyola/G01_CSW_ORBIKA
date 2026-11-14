@@ -1,7 +1,9 @@
 import { datoInvalido, enteroPositivo, texto } from "./common.validation.js";
 
+export const METODOS_PAGO = Object.freeze(["efectivo", "yape", "plin", "transferencia"]);
+const MAX_TIEMPO_RECOJO_MS = 6 * 60 * 60 * 1000;
+
 export const TRANSICIONES_PEDIDO = Object.freeze({
-  // Define el flujo permitido. La cancelación se procesa por su función transaccional propia.
   creado: ["preparando"],
   preparando: ["listo_para_entrega"],
   listo_para_entrega: ["entregado"],
@@ -11,7 +13,6 @@ export const TRANSICIONES_PEDIDO = Object.freeze({
 });
 
 export function validarCompra(input) {
-  // Rechaza valores incompatibles con las columnas numéricas y los límites de PostgreSQL.
   for (const campo of ["productoId", "cantidad"]) {
     const valor = input?.[campo];
     if (!["number", "string"].includes(typeof valor) || !Number.isSafeInteger(Number(valor))
@@ -27,6 +28,27 @@ export function validarCompra(input) {
     requerido: modalidadEntrega === "coordinada",
     max: 300,
   });
+  const incluyeMetodoPago = input?.metodoPago != null;
+  const incluyeFechaRecojo = input?.fechaRecojo != null;
+  if (incluyeMetodoPago !== incluyeFechaRecojo) {
+    throw datoInvalido("Debes indicar tanto el método de pago como la hora de recojo.");
+  }
+  const metodoPago = incluyeMetodoPago ? input.metodoPago : "efectivo";
+  if (!METODOS_PAGO.includes(metodoPago)) {
+    throw datoInvalido("Selecciona un método de pago válido.");
+  }
+  const fechaRecojoRecibida = incluyeFechaRecojo
+    ? input.fechaRecojo
+    : new Date(Date.now() + 60 * 60 * 1000).toISOString();
+  const fechaRecojoMs = typeof fechaRecojoRecibida === "string"
+    && /(?:Z|[+-]\d{2}:\d{2})$/i.test(fechaRecojoRecibida)
+    ? Date.parse(fechaRecojoRecibida)
+    : Number.NaN;
+  const ahora = Date.now();
+  if (!Number.isFinite(fechaRecojoMs) || fechaRecojoMs <= ahora
+      || fechaRecojoMs > ahora + MAX_TIEMPO_RECOJO_MS) {
+    throw datoInvalido("El recojo debe programarse dentro de las próximas 6 horas.");
+  }
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input?.claveIdempotencia || "")) {
     throw datoInvalido("La clave de confirmación de compra no es válida.");
   }
@@ -36,6 +58,10 @@ export function validarCompra(input) {
     cantidad: enteroPositivo(input?.cantidad, "cantidad"),
     modalidadEntrega,
     referenciaEntrega,
+    ...(incluyeMetodoPago ? {
+      metodoPago,
+      fechaRecojo: new Date(fechaRecojoMs).toISOString(),
+    } : {}),
   };
 }
 
@@ -52,7 +78,6 @@ export function validarCambioEstado(input) {
 }
 
 export function validarCalificacion(input) {
-  // Puntaje y comentario se normalizan antes de llegar a la base de datos.
   if (!["number", "string"].includes(typeof input?.puntaje)) throw datoInvalido("El puntaje debe ser un entero entre 1 y 5.");
   const puntaje = enteroPositivo(input?.puntaje, "puntaje");
   if (puntaje > 5) throw datoInvalido("El puntaje debe estar entre 1 y 5.");

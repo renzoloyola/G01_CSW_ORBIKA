@@ -9,14 +9,13 @@ export async function subirImagen(actor, bytes, mime, db = supabaseAdmin) {
   return almacenarImagen(actor, bytes, mime, db, "orbika-productos");
 }
 
-// La foto del perfil se guarda separada de las imágenes de productos y bajo la carpeta del titular.
 export async function subirFotoPerfil(actor, bytes, mime, db = supabaseAdmin) {
   if (!actor?.id) throw new AppError(401, "UNAUTHORIZED", "Inicia sesión para subir tu fotografía.");
+  if (actor.activo === false) throw new AppError(403, "FORBIDDEN", "La cuenta no está habilitada para actualizar su fotografía.");
   return almacenarImagen(actor, bytes, mime, db, "orbika-perfiles");
 }
 
 async function almacenarImagen(actor, bytes, mime, db, nombreBucket) {
-  // Comprueba firma y tipo real del archivo para rechazar contenido que solo simula ser una imagen.
   if (!Buffer.isBuffer(bytes) || !bytes.length) {
     throw new AppError(400, "INVALID_IMAGE", "Debes enviar una imagen JPG o PNG.");
   }

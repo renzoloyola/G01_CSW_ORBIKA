@@ -21,8 +21,16 @@ function pedidoConfirmado(data) {
   return pedido;
 }
 
+async function procesarVencimientos(db) {
+  if (typeof db?.rpc !== "function") return;
+  const resultado = await db.rpc("expirar_pedidos_vencidos");
+  if (resultado?.error) {
+    console.error("[pedidos:vencimiento]", { code: resultado.error.code });
+    throw new AppError(503, "ORDER_EXPIRY_NOT_READY", "No se pudo actualizar el plazo de recojo. Revisa que la migración 007 esté aplicada.");
+  }
+}
+
 export async function crearPedido(actor, input, db = supabaseAdmin) {
-  // Valida al comprador y delega el descuento atómico de stock a PostgreSQL.
   exigirRol(actor, "comprador");
   const datos = validarCompra(input);
   if (actor.activo === false) throw new AppError(403, "FORBIDDEN", "La cuenta no está habilitada para nuevas compras.");
@@ -30,6 +38,10 @@ export async function crearPedido(actor, input, db = supabaseAdmin) {
     p_producto_id: datos.productoId, p_comprador_id: actor.id, p_cantidad: datos.cantidad,
     p_modalidad_entrega: datos.modalidadEntrega, p_referencia_entrega: datos.referenciaEntrega,
     p_clave_idempotencia: datos.claveIdempotencia,
+    ...(datos.metodoPago ? {
+      p_metodo_pago: datos.metodoPago,
+      p_fecha_recojo: datos.fechaRecojo,
+    } : {}),
   });
   if (error) {
     if (error.code === "P0001") throw conflicto(error, error.message);
@@ -40,6 +52,7 @@ export async function crearPedido(actor, input, db = supabaseAdmin) {
 
 export async function listarPedidosDeUsuario(usuarioId, rol, db = supabaseAdmin) {
   if (!["comprador", "vendedor"].includes(rol)) throw new AppError(403, "FORBIDDEN", "No tienes acceso a pedidos.");
+  await procesarVencimientos(db);
   let query = db.from("pedidos");
   const relacion = rol === "vendedor"
     ? "*, calificaciones(*), detalle_pedidos!inner(*, productos!inner(nombre, foto_url, vendedor_id))"
@@ -64,7 +77,6 @@ export async function listarPedidosDeUsuario(usuarioId, rol, db = supabaseAdmin)
 }
 
 export async function cancelarPedido(pedidoId, actor, motivo, db = supabaseAdmin) {
-  // La función SQL registra el motivo y repone las unidades una sola vez.
   exigirRol(actor, "comprador");
   const id = Number(pedidoId);
   if (!Number.isInteger(id) || id <= 0) throw new AppError(400, "VALIDATION_ERROR", "Pedido inválido.");
@@ -76,15 +88,59 @@ export async function cancelarPedido(pedidoId, actor, motivo, db = supabaseAdmin
   return pedidoConfirmado(data);
 }
 
+function errorCambioEstadoRpc(error) {
+  if (error.code !== "P0001") {
+    return new AppError(502, "ORDER_UPDATE_FAILED", "No se pudo actualizar el pedido. Reintenta.");
+  }
+  const mensaje = String(error.message || "");
+  if (mensaje.includes("Pedido no encontrado")) {
+    return new AppError(404, "ORDER_NOT_FOUND", "Pedido no encontrado.");
+  }
+  if (mensaje.includes("no pertenece") || mensaje.includes("Solo el comprador") || mensaje.includes("Solo el vendedor")) {
+    return new AppError(403, "FORBIDDEN", mensaje);
+  }
+  if (mensaje.includes("No se puede pasar")) {
+    return new AppError(409, "INVALID_TRANSITION", mensaje);
+  }
+  return conflicto(error, mensaje || "No se pudo actualizar el pedido.");
+}
+
 export async function actualizarEstadoPedido(pedidoId, actor, nuevoEstado, db = supabaseAdmin) {
-  // Comprueba participante y transición antes de guardar el nuevo estado.
   if (!["comprador", "vendedor"].includes(actor?.rol)) throw new AppError(403, "FORBIDDEN", "No tienes acceso a pedidos.");
   const id = Number(pedidoId);
   if (!Number.isInteger(id) || id <= 0) throw new AppError(400, "VALIDATION_ERROR", "Pedido inválido.");
   const { estado } = validarCambioEstado({ estado: nuevoEstado });
+  if (estado === "completado" && actor.rol !== "comprador") {
+    throw new AppError(403, "FORBIDDEN", "Solo el comprador puede confirmar la recepción.");
+  }
+  if (estado !== "completado" && actor.rol !== "vendedor") {
+    throw new AppError(403, "FORBIDDEN", "Solo el vendedor del pedido puede preparar o marcar la entrega.");
+  }
+  await procesarVencimientos(db);
+  if (typeof db.rpc === "function") {
+    const resultado = await db.rpc("cambiar_estado_pedido_transaccion", {
+      p_pedido_id: id,
+      p_actor_id: actor.id,
+      p_rol: actor.rol,
+      p_estado: estado,
+    });
+    if (resultado != null) {
+      const { data, error } = resultado;
+      if (error) throw errorCambioEstadoRpc(error);
+      const pedidoActualizado = pedidoConfirmado(data);
+      if (pedidoActualizado.estado !== estado) {
+        throw new AppError(409, "ORDER_EXPIRED", "Venció el plazo de 6 horas para el recojo. El pedido se canceló y el stock volvió a estar disponible.");
+      }
+      return pedidoActualizado;
+    }
+  }
   const { data: pedido, error: busquedaError } = await db.from("pedidos")
-    .select("id, estado, comprador_id, detalle_pedidos!inner(productos!inner(vendedor_id))").eq("id", id).single();
+    .select("id, estado, comprador_id, fecha_expiracion, motivo_cancelacion, detalle_pedidos!inner(productos!inner(vendedor_id))")
+    .eq("id", id).single();
   if (busquedaError || !pedido) throw new AppError(404, "ORDER_NOT_FOUND", "Pedido no encontrado.");
+  if (pedido.estado === "cancelado" && pedido.motivo_cancelacion?.startsWith("Cancelado automáticamente:")) {
+    throw new AppError(409, "ORDER_EXPIRED", "Venció el plazo de 6 horas para el recojo. El pedido se canceló y el stock volvió a estar disponible.");
+  }
   if (estado === "completado") {
     if (actor.rol !== "comprador" || pedido.comprador_id !== actor.id) {
       throw new AppError(403, "FORBIDDEN", "Solo el comprador puede confirmar la recepción.");
@@ -97,14 +153,25 @@ export async function actualizarEstadoPedido(pedidoId, actor, nuevoEstado, db = 
   }
   const cambios = { estado };
   if (estado === "completado") cambios.fecha_finalizacion = new Date().toISOString();
-  const { data, error } = await db.from("pedidos").update(cambios)
-    .eq("id", id).eq("estado", pedido.estado).select().single();
-  if (error || !data) throw conflicto(error, "El pedido cambió de estado. Recarga e intenta nuevamente.");
+  let actualizacion = db.from("pedidos").update(cambios)
+    .eq("id", id).eq("estado", pedido.estado);
+  const estaPendienteDeRecojo = ["creado", "preparando", "listo_para_entrega"].includes(pedido.estado);
+  if (estaPendienteDeRecojo && pedido.fecha_expiracion && typeof actualizacion.gt === "function") {
+    actualizacion = actualizacion.gt("fecha_expiracion", new Date().toISOString());
+  }
+  const { data, error } = await actualizacion.select().single();
+  if (error || !data) {
+    if (estaPendienteDeRecojo && pedido.fecha_expiracion
+        && Date.parse(pedido.fecha_expiracion) <= Date.now()) {
+      await procesarVencimientos(db);
+      throw new AppError(409, "ORDER_EXPIRED", "Venció el plazo de 6 horas para el recojo. El pedido se canceló y el stock volvió a estar disponible.");
+    }
+    throw conflicto(error, "El pedido cambió de estado. Recarga e intenta nuevamente.");
+  }
   return data;
 }
 
 export async function calificarPedido(pedidoId, actor, puntaje, comentario, db = supabaseAdmin) {
-  // Solo el comprador titular puede evaluar un pedido que ya recibió.
   exigirRol(actor, "comprador");
   const id = Number(pedidoId);
   if (!Number.isInteger(id) || id <= 0) throw new AppError(400, "VALIDATION_ERROR", "Pedido inválido.");

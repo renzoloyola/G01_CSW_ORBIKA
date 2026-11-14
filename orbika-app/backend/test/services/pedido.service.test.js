@@ -91,4 +91,65 @@ describe("servicio de pedidos", () => {
     expect(q.eq).toHaveBeenCalledWith("detalle_pedidos.productos.vendedor_id", "seller");
     expect(q.select).toHaveBeenCalledWith(expect.stringContaining("productos!inner"));
   });
+
+  it("actualiza el estado usando las funciones RPC y rechaza roles incompatibles antes de invocarlas", async () => {
+    const db = {
+      rpc: vi.fn(async (fn) => {
+        if (fn === "expirar_pedidos_vencidos") return { data: 0, error: null };
+        if (fn === "cambiar_estado_pedido_transaccion") return { data: [{ id: 1, estado: "preparando" }], error: null };
+        return { data: null, error: null };
+      }),
+    };
+    await expect(actualizarEstadoPedido(1, { id: "seller", rol: "vendedor" }, "completado", db))
+      .rejects.toMatchObject({ status: 403, code: "FORBIDDEN" });
+    await expect(actualizarEstadoPedido(1, { id: "buyer", rol: "comprador" }, "preparando", db))
+      .rejects.toMatchObject({ status: 403, code: "FORBIDDEN" });
+    expect(db.rpc).not.toHaveBeenCalled();
+
+    const actualizado = await actualizarEstadoPedido(1, { id: "seller", rol: "vendedor" }, "preparando", db);
+    expect(actualizado).toEqual({ id: 1, estado: "preparando" });
+    expect(db.rpc).toHaveBeenNthCalledWith(1, "expirar_pedidos_vencidos");
+    expect(db.rpc).toHaveBeenNthCalledWith(2, "cambiar_estado_pedido_transaccion", {
+      p_pedido_id: 1,
+      p_actor_id: "seller",
+      p_rol: "vendedor",
+      p_estado: "preparando",
+    });
+  });
+
+  it("detecta pedido expirado o errores P0001 devueltos por cambiar_estado_pedido_transaccion", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const dbExpirado = {
+        rpc: vi.fn(async (fn) => (fn === "expirar_pedidos_vencidos"
+          ? { data: 1, error: null }
+          : { data: { id: 1, estado: "cancelado" }, error: null })),
+      };
+      await expect(actualizarEstadoPedido(1, { id: "seller", rol: "vendedor" }, "listo_para_entrega", dbExpirado))
+        .rejects.toMatchObject({ status: 409, code: "ORDER_EXPIRED" });
+
+      const casosP0001 = [
+        ["Pedido no encontrado", 404, "ORDER_NOT_FOUND"],
+        ["El pedido no pertenece a este vendedor", 403, "FORBIDDEN"],
+        ["No se puede pasar de creado a entregado", 409, "INVALID_TRANSITION"],
+      ];
+      for (const [message, status, code] of casosP0001) {
+        const dbError = {
+          rpc: vi.fn(async (fn) => (fn === "expirar_pedidos_vencidos"
+            ? { data: 0, error: null }
+            : { data: null, error: { code: "P0001", message } })),
+        };
+        await expect(actualizarEstadoPedido(1, { id: "seller", rol: "vendedor" }, "entregado", dbError))
+          .rejects.toMatchObject({ status, code });
+      }
+
+      const dbExpiryError = {
+        rpc: vi.fn(async () => ({ data: null, error: { code: "42883", message: "missing function" } })),
+      };
+      await expect(actualizarEstadoPedido(1, { id: "seller", rol: "vendedor" }, "preparando", dbExpiryError))
+        .rejects.toMatchObject({ status: 503, code: "ORDER_EXPIRY_NOT_READY" });
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
 });

@@ -1,4 +1,5 @@
 import * as productoService from "../services/producto.service.js";
+import { reportarProducto } from "../services/reporte.service.js";
 
 export async function listar(req, res, next) {
   try {
@@ -32,6 +33,15 @@ export async function editar(req, res, next) {
   try {
     const producto = await productoService.editarProducto(req.params.id, req.perfil, req.body);
     res.json(producto);
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function reportar(req, res, next) {
+  try {
+    const reporte = await reportarProducto(req.params.id, req.perfil, req.body);
+    res.status(201).json(reporte);
   } catch (err) {
     next(err);
   }

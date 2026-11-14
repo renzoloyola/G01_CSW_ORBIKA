@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { buscarProductos, obtenerProducto, editarProducto, publicarProducto } from "../../src/services/producto.service.js";
+import { buscarProductos, obtenerProducto, obtenerReputacionVendedor, editarProducto, publicarProducto } from "../../src/services/producto.service.js";
 
 function queryReturning(data = []) {
   const promise = Promise.resolve({ data, error: null });
@@ -70,5 +70,39 @@ describe("servicio de productos", () => {
     const q = queryReturning({ id: 1, vendedor_id: "seller", precio_original: 10, precio_actual: 5, stock: 0, estado: "no_disponible", estado_publicacion: "retirado" });
     await editarProducto(1, { id: "seller", rol: "vendedor" }, { stock: 5 }, { from: () => q });
     expect(q.update).toHaveBeenCalledWith({ stock: 5 });
+  });
+
+  it("adjunta promedio y conteo de calificaciones del vendedor en obtenerProducto (RF-09)", async () => {
+    const qProd = queryReturning({ id: 5, vendedor_id: "seller-1", estado_publicacion: "publicado", nombre: "Pan integral" });
+    const qPedidos = queryReturning([
+      { id: 10, calificaciones: { puntaje: 5 } },
+      { id: 11, calificaciones: [{ puntaje: 4 }] },
+      { id: 12, calificaciones: null },
+    ]);
+    const db = {
+      from: vi.fn((table) => (table === "productos_con_descuento" ? qProd : qPedidos)),
+    };
+
+    const producto = await obtenerProducto(5, db);
+    expect(producto.reputacion_vendedor).toEqual({ promedio: 4.5, total_calificaciones: 2 });
+    expect(qPedidos.eq).toHaveBeenCalledWith("detalle_pedidos.productos.vendedor_id", "seller-1");
+    expect(qPedidos.eq).toHaveBeenCalledWith("estado", "completado");
+  });
+
+  it("degrada con seguridad si la consulta de reputación falla o no hay reseñas", async () => {
+    const qVacio = queryReturning([]);
+    await expect(obtenerReputacionVendedor("seller-2", { from: () => qVacio }))
+      .resolves.toEqual({ promedio: null, total_calificaciones: 0 });
+
+    const qProd = queryReturning({ id: 6, vendedor_id: "seller-3", estado_publicacion: "publicado" });
+    const dbConError = {
+      from: vi.fn((table) => {
+        if (table === "productos_con_descuento") return qProd;
+        throw new Error("fallo temporal");
+      }),
+    };
+    const producto = await obtenerProducto(6, dbConError);
+    expect(producto).toMatchObject({ id: 6, vendedor_id: "seller-3" });
+    expect(producto.reputacion_vendedor).toBeUndefined();
   });
 });

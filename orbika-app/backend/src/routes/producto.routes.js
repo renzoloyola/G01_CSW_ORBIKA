@@ -11,5 +11,6 @@ router.get("/:id", productoController.obtener);
 // CU-07 / CU-19: solo vendedores autenticados.
 router.post("/", requireAuth, requireRole("vendedor"), productoController.publicar);
 router.put("/:id", requireAuth, requireRole("vendedor"), productoController.editar);
+router.post("/:id/reportes", requireAuth, requireRole("comprador", "vendedor"), productoController.reportar);
 
 export default router;

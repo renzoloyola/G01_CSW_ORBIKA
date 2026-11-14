@@ -4,6 +4,8 @@ import productoRoutes from "./routes/producto.routes.js";
 import imagenRoutes from "./routes/imagen.routes.js";
 import pedidoRoutes from "./routes/pedido.routes.js";
 import perfilRoutes from "./routes/perfil.routes.js";
+import adminRoutes from "./routes/admin.routes.js";
+import { resumen } from "./controllers/impacto.controller.js";
 import { errorHandler } from "./middlewares/error.middleware.js";
 
 export function createApp() {
@@ -12,9 +14,11 @@ export function createApp() {
   app.use("/api/imagenes", imagenRoutes);
   app.use(express.json({ limit: "100kb" }));
   app.get("/api/salud", (_req, res) => res.json({ ok: true, servicio: "ÓrbiKa API" }));
+  app.get("/api/impacto", resumen);
   app.use("/api/productos", productoRoutes);
   app.use("/api/pedidos", pedidoRoutes);
   app.use("/api/perfil", perfilRoutes);
+  app.use("/api/admin", adminRoutes);
   app.use((_req, res) => res.status(404).json({ error: "Ruta no encontrada.", code: "NOT_FOUND" }));
   app.use(errorHandler);
   return app;

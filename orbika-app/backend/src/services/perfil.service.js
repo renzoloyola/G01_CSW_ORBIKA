@@ -3,15 +3,14 @@ import { AppError } from "../errors/AppError.js";
 import { texto, datoInvalido } from "../validation/common.validation.js";
 
 export async function actualizarPerfil(actor, input, db = supabaseAdmin) {
-  // El actor viene de la sesión validada y nunca se toma un ID del cuerpo enviado por el navegador.
   if (!actor?.id) throw new AppError(401, "UNAUTHORIZED", "Inicia sesión para editar tu perfil.");
+  if (actor.activo === false) throw new AppError(403, "FORBIDDEN", "La cuenta no está habilitada para editar el perfil.");
   const campos = { nombre: 100, telefono: 30, direccion: 300, foto_url: 2000 };
   if (actor.rol === "vendedor") Object.assign(campos, { nombre_negocio: 150, ubicacion: 200 });
   if (!input || Array.isArray(input) || typeof input !== "object" || !Object.keys(input).length) {
     throw datoInvalido("Indica los datos que deseas actualizar.");
   }
   const cambios = {};
-  // La lista permitida cambia según el rol para proteger permisos y campos de otros usuarios.
   for (const [campo, valor] of Object.entries(input)) {
     if (!Object.hasOwn(campos, campo)) throw datoInvalido(`No se permite modificar el campo ${campo}.`);
     if (typeof valor !== "string" && valor !== null) throw datoInvalido(`El campo ${campo} debe ser texto.`);

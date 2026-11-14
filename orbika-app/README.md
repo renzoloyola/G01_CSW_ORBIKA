@@ -1,9 +1,9 @@
 # ÓrbiKa
 
-Mercado web de alimentos perecibles para Tacna. El repositorio contiene una
-implementación parcial de 12 de los 21 casos de uso del SRS: acceso, catálogo,
-publicación, edición, compra, pedidos, cancelación y calificación. Los otros nueve
-casos requieren desarrollo; no se declara cumplimiento total ni validación en producción.
+Mercado web de alimentos perecibles para Tacna. El repositorio contiene el núcleo
+de 12 de los 21 casos de uso del SRS y módulos iniciales de impacto, reportes y
+administración para otros cuatro casos. El alcance continúa parcial: no se declara
+cumplimiento total ni validación en producción.
 
 La arquitectura implementada es React 18 + Vite + Tailwind, una API REST
 Node.js/Express y Supabase Auth, PostgreSQL y Storage. No se utiliza Sequelize,
@@ -23,6 +23,8 @@ contienen afirmaciones de alcance que deben sustituirse en una próxima entrega.
    - `supabase/migrations/003_srs_integrity_and_images.sql`
    - `supabase/migrations/004_discount_precision.sql`
    - `supabase/migrations/005_profile_contact.sql`
+   - `supabase/migrations/006_impact_admin_governance.sql`
+   - `supabase/migrations/007_pickup_payment_expiry.sql`
 3. Ejecutar opcionalmente `supabase/seed.sql` para cargar categorías.
 4. Copiar los archivos `.env.example` a `.env` en frontend y backend y completar
    las variables del proyecto. La clave `service_role` se usa solo en el backend.
@@ -45,8 +47,9 @@ npm run dev
 
 API: `http://localhost:4000/api`; frontend: `http://localhost:5173`.
 
-Si la base ya tiene 001 y 002, aplicar 003 y luego 004. Si ya tiene 003, aplicar
-solo 004. La migración 003 cambia la relación producto/pedido y la firma de la RPC
+Si la base ya tiene 001 y 002, aplicar 003–007 en orden. Si ya tiene 003, aplicar
+004–007; si ya tiene 004, aplicar 005–007; si ya tiene 005, aplicar 006 y 007;
+si ya tiene 006, aplicar solo 007. La migración 003 cambia la relación producto/pedido y la firma de la RPC
 de compra. Debe coordinarse con la actualización del backend y frontend.
 En una base con datos importantes, obtener una copia de seguridad y comprobar
 primero la migración en un entorno de pruebas. La migración es transaccional:
@@ -56,6 +59,18 @@ el cambio para que esos registros puedan revisarse sin eliminar historial.
 La migración 004 añade el descuento con un decimal conservando permisos y
 dependencias de la vista. `descuento_pct` pasa a ser decimal; la columna anterior
 se conserva como `descuento_pct_entero` para dependencias SQL existentes.
+
+La migración 006 se aplica después de 005. Añade el resumen de impacto sobre
+pedidos completados, reportes de publicaciones y acciones administrativas
+auditables. No modifica los pedidos ni reconstruye snapshots históricos faltantes.
+Para habilitar el panel, asignar el rol `administrador` desde un proceso confiable
+a una cuenta existente; el registro público no permite elegir ese rol.
+
+La migración 007 se aplica después de 006. Guarda método de pago, hora de recojo
+y vencimiento a seis horas para los pedidos nuevos. Para que Supabase cancele
+pedidos vencidos aunque nadie visite la aplicación, habilitar Supabase Cron/`pg_cron`
+y ejecutar una vez `supabase/cron/007_expirar_pedidos.sql`. El historial también
+procesa vencimientos al abrirse y las transiciones de estado verifican el plazo.
 
 ## Operaciones reales y demostración
 
@@ -95,6 +110,12 @@ confirma la recepción y lo completa. Solo se permite cancelar desde `creado` o
 La compra lleva una clave UUID de confirmación, conservada ante un reintento con
 los mismos datos. La función SQL crea pedido, detalle, descuento de stock y aviso
 en la misma transacción. Reutilizar una clave con otros datos se rechaza.
+Cada compra nueva registra el método de pago elegido y una fecha/hora de recojo
+dentro de las seis horas siguientes. El plazo máximo empieza al confirmar el
+pedido; si no se recoge antes de vencer, se cancela, se repone stock y se notifica
+a ambas partes. El cliente ve un contador en «Mis pedidos». Los métodos de pago
+solo se registran para coordinar entre comprador y vendedor; la aplicación no
+procesa cobros.
 
 La disponibilidad considera publicación, categoría y vendedor habilitados,
 stock positivo y vencimiento posterior al día actual de Lima. No se vende desde
@@ -126,7 +147,7 @@ los tokens de acceso emitidos pueden seguir vigentes hasta su expiración.
 
 ## Datos de prueba persistidos
 
-Después de las cuatro migraciones, únicamente en una base de desarrollo:
+Después de las migraciones 001–005, únicamente en una base de desarrollo:
 
 ```powershell
 cd backend
@@ -173,11 +194,13 @@ Si Playwright se proporciona mediante un runtime externo, establecer
 `ORBIKA_BROWSER_CHANNEL` permite elegir el canal (predeterminado: `msedge`).
 
 El proyecto Supabase configurado se actualizó hasta 004 el 24/10/2026;
-el 25/10 se verificaron lecturas reales de ventas, catálogo y detalle. No repetir
-las migraciones ya aplicadas. En otro proyecto, comprobar primero su estado.
-Antes del piloto siguen pendientes autenticación y recuperación completas,
-Storage y compras simultáneas con cuentas reales. Las comprobaciones actuales
-no acreditan disponibilidad mensual ni cumplimiento de los 21 casos de uso.
+el 25/10 se verificaron lecturas reales de ventas, catálogo y detalle. Las
+migraciones 005, 006 y 007 están pendientes en el proyecto remoto. No repetir las
+migraciones ya aplicadas; comprobar primero el estado de cualquier otra base.
+La aceptación de perfil, impacto y administración contra Supabase real sigue
+pendiente, igual que correo, Storage y compras simultáneas con cuentas reales.
+Las comprobaciones locales no acreditan disponibilidad mensual ni cumplimiento
+de los 21 casos de uso.
 
 La trazabilidad y la aceptación pendiente de los primeros sprints están en
 [sprints-01-02.md](docs/sprints-01-02.md), organizadas en análisis, diseño,
@@ -228,13 +251,30 @@ están en `docs/evidencias/sprint-04`; la aceptación con cuentas reales sigue p
 ## Sprints 5 y 6
 
 Cancelación controlada, calificación única y perfil editable implementados.
+El sprint 6 también registra el método de pago y la hora de recojo, aplica un
+límite de seis horas con cancelación automática y contador para el comprador.
 Consulta [el informe y los pasos de instalación](docs/sprints-05-06.md).
-La migración 005 es necesaria para dirección y fotografía; aún no se aplicó al proyecto remoto.
+La migración 005 habilita el perfil; la 007 agrega pago y vencimiento al pedido.
+La 007 se aplica después de 006 y requiere configurar Cron para la cancelación
+aun con la aplicación cerrada. Si la base está en 005, aplicar 006 y luego 007.
+
+## Sprints 7 y 8
+
+El [informe de impacto y gobernanza](docs/sprints-07-08.md) registra el resumen
+calculado desde pedidos completados, el reporte de publicaciones, el panel de
+administración y su registro de auditoría. La migración 006 debe ejecutarse
+después de 005. El panel requiere asignar de forma segura una cuenta administradora;
+no existe registro público con rol administrativo.
+
+La validación local y los pasos pendientes de aceptación remota están en el
+informe. Para repetir la cobertura dirigida: `npm run test:sprints78` en
+`backend/` y `frontend/`.
 
 ## Funciones pendientes
 
-CU-09 estadísticas completas; CU-10 gestión de usuarios; CU-11 moderación;
-CU-12 reportes de impacto; CU-15 favoritos;
-CU-16 mensajería; CU-18 reportes de productos; CU-20 gestión de categorías;
-CU-21 suscripciones premium. Estas funciones necesitan pantallas, endpoints y,
-según el caso, nuevas tablas y políticas; su modelo completo todavía no está migrado.
+CU-09 estadísticas completas (hay un resumen inicial de impacto); CU-12 reportes
+exportables de impacto; CU-15 favoritos; CU-16 mensajería; CU-20 gestión de
+categorías; CU-21 suscripciones premium. CU-10/11/18 cuentan con gestión inicial
+de cuentas, moderación y reporte de publicaciones, probada localmente; su alcance
+integral y aceptación remota siguen pendientes. Otras funciones necesitan
+pantallas, endpoints y, según el caso, nuevas tablas y políticas.

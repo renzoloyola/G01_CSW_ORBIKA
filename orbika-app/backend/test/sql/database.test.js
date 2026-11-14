@@ -10,6 +10,7 @@ let db, productoId, legacyPedido;
 const seller = "11111111-1111-4111-8111-111111111111";
 const buyer = "22222222-2222-4222-8222-222222222222";
 const other = "33333333-3333-4333-8333-333333333333";
+const admin = "44444444-4444-4444-8444-444444444444";
 const key = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 async function buy(id = productoId, cantidad = 1, clave = key) {
   const result = await db.query("select * from public.crear_pedido_transaccion($1,$2,$3,'recojo',null,$4)", [id, buyer, cantidad, clave]);
@@ -33,7 +34,7 @@ beforeAll(async () => {
   for (const file of ["001_init_schema.sql", "002_security_and_order_transactions.sql"]) {
     await db.exec(readFileSync(new URL(`../../../supabase/migrations/${file}`, import.meta.url), "utf8"));
   }
-  await db.query("insert into auth.users(id,email,raw_user_meta_data) values ($1,'seller@example.test','{\"rol\":\"vendedor\"}'),($2,'buyer@example.test','{}'),($3,'other@example.test','{}')", [seller, buyer, other]);
+  await db.query("insert into auth.users(id,email,raw_user_meta_data) values ($1,'seller@example.test','{\"rol\":\"vendedor\"}'),($2,'buyer@example.test','{}'),($3,'other@example.test','{}'),($4,'admin@example.test','{}')", [seller, buyer, other, admin]);
   await db.exec("insert into public.categorias(nombre) values('Panadería');");
   const expired = await db.query("insert into public.productos(vendedor_id,categoria_id,nombre,precio_original,precio_actual,fecha_vencimiento,stock) values($1,1,'Oferta antigua',10,5,(now() at time zone 'America/Lima')::date,2) returning id", [seller]);
   const legacy = await db.query("insert into public.pedidos(comprador_id,producto_id,cantidad,monto_total,modalidad_entrega) values($1,$2,1,5,'recojo') returning id", [buyer, expired.rows[0].id]);
@@ -42,6 +43,9 @@ beforeAll(async () => {
   await db.exec("create view public.descuentos_compatibilidad as select id,descuento_pct from public.productos_con_descuento; grant select on public.productos_con_descuento to authenticated;");
   await db.exec(readFileSync(new URL("../../../supabase/migrations/004_discount_precision.sql", import.meta.url), "utf8"));
   await db.exec(readFileSync(new URL("../../../supabase/migrations/005_profile_contact.sql", import.meta.url), "utf8"));
+  await db.exec(readFileSync(new URL("../../../supabase/migrations/006_impact_admin_governance.sql", import.meta.url), "utf8"));
+  await db.exec(readFileSync(new URL("../../../supabase/migrations/007_pickup_payment_expiry.sql", import.meta.url), "utf8"));
+  await db.query("update public.perfiles set rol='administrador' where id=$1", [admin]);
   await db.exec("grant select,update on public.perfiles to authenticated; grant select on public.pedidos,public.detalle_pedidos,public.productos to authenticated;");
 }, 30000);
 beforeEach(async () => {
@@ -238,6 +242,55 @@ describe("migraciones ejecutadas en PostgreSQL", () => {
     await db.query("select set_config('request.jwt.claim.sub',$1,true)", [buyer]);
     await expect(db.query("update perfiles set plan_premium=true where id=$1", [buyer])).rejects.toThrow("premium");
   });
+  it("S7 / CP-S07-01: resume solo pedidos completados y expone snapshots faltantes", async () => {
+    const completado = await buy(productoId, 2, key);
+    await db.query("update pedidos set estado='completado' where id=$1", [completado.id]);
+    const cancelado = await buy(productoId, 1, "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb");
+    await db.query("select * from cancelar_pedido_transaccion($1,$2,'No podré recogerlo')", [cancelado.id, buyer]);
+    await buy(productoId, 1, "cccccccc-cccc-4ccc-8ccc-cccccccccccc"); // Permanece pendiente.
+    await db.query("update pedidos set estado='completado' where id=$1", [legacyPedido]);
+
+    const resumen = (await db.query("select public.resumen_impacto() as resumen")).rows[0].resumen;
+    expect(Number(resumen.pedidos_completados)).toBe(2);
+    expect(Number(resumen.unidades_revalorizadas)).toBe(3);
+    expect(Number(resumen.kilogramos_estimados)).toBe(1);
+    expect(Number(resumen.unidades_con_peso)).toBe(2);
+    expect(Number(resumen.unidades_peso_desconocido)).toBe(1);
+    expect(Number(resumen.ahorro_estimado)).toBe(10);
+    expect(Number(resumen.unidades_precio_desconocido)).toBe(1);
+  });
+  it("S8 / CP-S08-01: cada cambio de cuenta confirma actor, objeto y estado en auditoría", async () => {
+    await db.exec("savepoint accion_no_autorizada");
+    await expect(db.query("select public.admin_cambiar_estado_cuenta($1,$2,false)", [buyer, other]))
+      .rejects.toThrow("administrador habilitado");
+    await db.exec("rollback to savepoint accion_no_autorizada");
+
+    const suspendida = (await db.query("select public.admin_cambiar_estado_cuenta($1,$2,false) as cuenta", [admin, buyer])).rows[0].cuenta;
+    expect(suspendida.activo).toBe(false);
+    const reactivada = (await db.query("select public.admin_cambiar_estado_cuenta($1,$2,true) as cuenta", [admin, buyer])).rows[0].cuenta;
+    expect(reactivada.activo).toBe(true);
+    const eventos = (await db.query("select actor_id,accion,objeto_tipo,objeto_id,resultado from auditoria_administrativa order by id")).rows;
+    expect(eventos).toHaveLength(2);
+    expect(eventos[0]).toMatchObject({ actor_id: admin, accion: "suspender_cuenta", objeto_tipo: "cuenta", objeto_id: buyer, resultado: "completado" });
+    expect(eventos[1]).toMatchObject({ actor_id: admin, accion: "reactivar_cuenta", objeto_tipo: "cuenta", objeto_id: buyer, resultado: "completado" });
+  });
+  it("S8: limita el reporte duplicado y retira la publicación con auditoría atómica", async () => {
+    const reporte = (await db.query("select * from public.reportar_producto($1,$2,'contenido_inapropiado','Revisión de prueba')", [buyer, productoId])).rows[0];
+    await db.exec("savepoint reporte_duplicado");
+    await expect(db.query("select * from public.reportar_producto($1,$2,'otro',null)", [buyer, productoId]))
+      .rejects.toThrow("duplicate key");
+    await db.exec("rollback to savepoint reporte_duplicado");
+
+    const resolucion = (await db.query("select public.admin_moderar_reporte($1,$2,'retirar','Incumple las reglas') as resolucion", [admin, reporte.id])).rows[0].resolucion;
+    expect(resolucion.estado).toBe("atendido");
+    const producto = (await db.query("select estado_publicacion,estado from productos_con_descuento where id=$1", [productoId])).rows[0];
+    expect(producto).toMatchObject({ estado_publicacion: "retirado", estado: "no_disponible" });
+    const evento = (await db.query("select actor_id,accion,objeto_tipo,objeto_id,resultado,detalle from auditoria_administrativa")).rows[0];
+    expect(evento).toMatchObject({ actor_id: admin, accion: "retirar_publicacion_reportada", objeto_tipo: "publicacion", objeto_id: String(productoId), resultado: "completado" });
+    expect(Number(evento.detalle.reporte_id)).toBe(Number(reporte.id));
+    expect((await db.query("select has_table_privilege('anon','public.auditoria_administrativa','select') as acceso")).rows[0].acceso).toBe(false);
+    expect((await db.query("select has_function_privilege('authenticated','public.admin_moderar_reporte(uuid,bigint,text,text)','execute') as acceso")).rows[0].acceso).toBe(false);
+  });
   it("las funciones de compra no pueden ejecutarse como anon", async () => {
     await db.exec("set local role anon;");
     await expect(buy()).rejects.toThrow("permission denied");
@@ -247,5 +300,98 @@ describe("migraciones ejecutadas en PostgreSQL", () => {
     expect(bucket.public).toBe(true);
     expect(Number(bucket.file_size_limit)).toBe(5242880);
     expect(bucket.allowed_mime_types).toEqual(["image/jpeg", "image/png"]);
+  });
+
+  it("007: registra pago y ventana de 6 horas, avanza estados por rol y expira pedidos vencidos devolviendo stock", async () => {
+    const producto = (await db.query(
+      `select p.id, p.vendedor_id, p.stock
+       from public.productos p
+       join public.categorias c on c.id = p.categoria_id
+       join public.perfiles v on v.id = p.vendedor_id
+       where p.estado_publicacion = 'publicado'
+         and p.stock >= 2
+         and p.fecha_vencimiento > (now() at time zone 'America/Lima')::date
+         and p.modalidad_entrega in ('recojo', 'ambas')
+         and c.activa = true
+         and v.activo = true
+         and v.rol = 'vendedor'
+       order by p.id asc
+       limit 1`
+    )).rows[0];
+    const comprador = (await db.query(
+      "select id from public.perfiles where rol = 'comprador' and activo = true limit 1"
+    )).rows[0];
+    expect(producto).toBeTruthy();
+    expect(comprador).toBeTruthy();
+
+    await db.exec("savepoint sp_pago;");
+    await expect(db.query(
+      "select * from public.crear_pedido_transaccion($1, $2, 1, 'recojo', 'En tienda', 'c7000000-0000-4000-8000-000000000001'::uuid, 'tarjeta_credito', now() + interval '1 hour')",
+      [producto.id, comprador.id]
+    )).rejects.toThrow(/pago|método|efectivo|yape|plin/i);
+    await db.exec("rollback to savepoint sp_pago;");
+
+    await db.exec("savepoint sp_ventana;");
+    await expect(db.query(
+      "select * from public.crear_pedido_transaccion($1, $2, 1, 'recojo', 'En tienda', 'c7000000-0000-4000-8000-000000000002'::uuid, 'yape', now() + interval '7 hours')",
+      [producto.id, comprador.id]
+    )).rejects.toThrow(/6 horas|plazo|recojo/i);
+    await db.exec("rollback to savepoint sp_ventana;");
+
+    const stockInicial = Number(producto.stock);
+    const pedido1 = (await db.query(
+      "select * from public.crear_pedido_transaccion($1, $2, 1, 'recojo', 'Mostrador', 'c7000000-0000-4000-8000-000000000003'::uuid, 'yape', now() + interval '2 hours')",
+      [producto.id, comprador.id]
+    )).rows[0];
+    expect(pedido1.metodo_pago).toBe("yape");
+    expect(pedido1.fecha_expiracion).toBeTruthy();
+
+    await db.exec("savepoint sp_rol_comprador;");
+    await expect(db.query(
+      "select * from public.cambiar_estado_pedido_transaccion($1, $2, 'comprador', 'preparando')",
+      [pedido1.id, comprador.id]
+    )).rejects.toThrow(/vendedor/i);
+    await db.exec("rollback to savepoint sp_rol_comprador;");
+
+    await db.query("select * from public.cambiar_estado_pedido_transaccion($1, $2, 'vendedor', 'preparando')", [pedido1.id, producto.vendedor_id]);
+    await db.query("select * from public.cambiar_estado_pedido_transaccion($1, $2, 'vendedor', 'listo_para_entrega')", [pedido1.id, producto.vendedor_id]);
+    await db.query("select * from public.cambiar_estado_pedido_transaccion($1, $2, 'vendedor', 'entregado')", [pedido1.id, producto.vendedor_id]);
+
+    await db.exec("savepoint sp_rol_vendedor;");
+    await expect(db.query(
+      "select * from public.cambiar_estado_pedido_transaccion($1, $2, 'vendedor', 'completado')",
+      [pedido1.id, producto.vendedor_id]
+    )).rejects.toThrow(/comprador/i);
+    await db.exec("rollback to savepoint sp_rol_vendedor;");
+
+    const completado = (await db.query(
+      "select * from public.cambiar_estado_pedido_transaccion($1, $2, 'comprador', 'completado')",
+      [pedido1.id, comprador.id]
+    )).rows[0];
+    expect(completado.estado).toBe("completado");
+
+    const pedido2 = (await db.query(
+      "select * from public.crear_pedido_transaccion($1, $2, 1, 'recojo', 'Mostrador', 'c7000000-0000-4000-8000-000000000004'::uuid, 'efectivo', now() + interval '2 hours')",
+      [producto.id, comprador.id]
+    )).rows[0];
+    await db.query("update public.pedidos set fecha_recojo = now() - interval '10 minutes', fecha_expiracion = now() - interval '5 minutes' where id = $1", [pedido2.id]);
+
+    const expirados = (await db.query("select public.expirar_pedidos_vencidos() as total")).rows[0].total;
+    expect(Number(expirados)).toBe(1);
+    const idempotente = (await db.query("select public.expirar_pedidos_vencidos() as total")).rows[0].total;
+    expect(Number(idempotente)).toBe(0);
+
+    const pedidoExpirado = (await db.query("select estado, motivo_cancelacion from public.pedidos where id = $1", [pedido2.id])).rows[0];
+    expect(pedidoExpirado.estado).toBe("cancelado");
+    expect(pedidoExpirado.motivo_cancelacion).toMatch(/^Cancelado automáticamente:/);
+
+    const stockActual = (await db.query("select stock from public.productos where id = $1", [producto.id])).rows[0].stock;
+    expect(Number(stockActual)).toBe(stockInicial - 1);
+
+    const notifs = (await db.query(
+      "select usuario_id, mensaje from public.notificaciones where mensaje like $1",
+      [`El pedido N.° ${pedido2.id} se canceló%`]
+    )).rows;
+    expect(notifs.map((n) => n.usuario_id).sort()).toEqual([comprador.id, producto.vendedor_id].sort());
   });
 });

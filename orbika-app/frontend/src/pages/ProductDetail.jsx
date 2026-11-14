@@ -1,8 +1,10 @@
 import { useEffect, useState, useRef } from "react";
 import { Link, useParams, useNavigate } from "react-router-dom";
 import { DEMO_MODE, marketplace, mensajeError } from "../services/marketplace";
+import { api } from "../services/api";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
+import { fechaHoraLimaAISO, fechaHoraLimaInput, METODOS_PAGO, etiquetaMetodoPago } from "./order.helpers";
 import {
   calcularAhorro,
   calcularEstadoVencimiento,
@@ -15,6 +17,7 @@ import {
   Button,
   Badge,
   ConfirmModal,
+  Modal,
   StatePanel,
   SkeletonDetail,
 } from "../components/ui";
@@ -42,6 +45,10 @@ export default function ProductDetail() {
   const [cantidad, setCantidad] = useState(1);
   const [modalidad, setModalidad] = useState("recojo");
   const [referencia, setReferencia] = useState("");
+  const [metodoPago, setMetodoPago] = useState("efectivo");
+  const [fechaRecojo, setFechaRecojo] = useState(() =>
+    fechaHoraLimaInput(new Date(Date.now() + 60 * 60 * 1000))
+  );
   const [enviando, setEnviando] = useState(false);
   const [mensajeExito, setMensajeExito] = useState(null);
   const [errorCompra, setErrorCompra] = useState("");
@@ -49,9 +56,16 @@ export default function ProductDetail() {
   const [errorCarga, setErrorCarga] = useState("");
   const [modalConfirmarAbierto, setModalConfirmarAbierto] = useState(false);
   const [compraIntento, setCompraIntento] = useState(null);
+  const [modalReporteAbierto, setModalReporteAbierto] = useState(false);
+  const [motivoReporte, setMotivoReporte] = useState("producto_no_disponible");
+  const [descripcionReporte, setDescripcionReporte] = useState("");
+  const [errorReporte, setErrorReporte] = useState("");
+  const [enviandoReporte, setEnviandoReporte] = useState(false);
+  const [reporteEnviado, setReporteEnviado] = useState(false);
+  const envioReporte = useRef(false);
+  const idCargado = useRef(null);
 
   function cargarDetalle() {
-    // Descarta respuestas antiguas si el usuario navega a otro producto durante la carga.
     const actual = ++solicitud.current;
     setCargando(true);
     setErrorCarga("");
@@ -60,12 +74,21 @@ export default function ProductDetail() {
     setMensajeExito(null);
     setCompraIntento(null);
     setModalConfirmarAbierto(false);
+    if (idCargado.current !== id) {
+      setModalReporteAbierto(false);
+      setReporteEnviado(false);
+      setDescripcionReporte("");
+      setErrorReporte("");
+      idCargado.current = id;
+    }
     marketplace.obtenerProducto(id)
       .then((data) => {
         if (actual !== solicitud.current) return;
         setProducto(data);
         setCantidad(1);
         setReferencia("");
+        setMetodoPago("efectivo");
+        setFechaRecojo(fechaHoraLimaInput(new Date(Date.now() + 60 * 60 * 1000)));
         setErrorCompra("");
         setModalidad(modalidadesDisponibles(data)[0] || "recojo");
       })
@@ -79,16 +102,24 @@ export default function ProductDetail() {
   }, [id]);
 
   async function abrirModalCompra() {
-    // Revisa stock, precio, vigencia y modalidad antes de mostrar la confirmación.
     if (operacion.current) return;
     if (!cantidadValida(cantidad, producto?.stock || 0)) {
       setErrorCompra("Por favor selecciona una cantidad válida dentro del stock.");
       return;
     }
+    const fechaRecojoISO = fechaHoraLimaAISO(fechaRecojo);
+    const fechaRecojoMs = fechaRecojoISO ? Date.parse(fechaRecojoISO) : Number.NaN;
+    const ahora = Date.now();
+    if (!Number.isFinite(fechaRecojoMs) || fechaRecojoMs <= ahora
+        || fechaRecojoMs > ahora + 6 * 60 * 60 * 1000) {
+      setErrorCompra("Elige una hora de recojo dentro de las próximas 6 horas.");
+      return;
+    }
     setErrorCompra("");
     const datos = {
       productoId: Number(id), cantidad: Number(cantidad), modalidadEntrega: modalidad,
-      referenciaEntrega: referencia,
+      referenciaEntrega: referencia, metodoPago,
+      fechaRecojo: fechaRecojoISO,
     };
     const firma = JSON.stringify(datos);
     if (compraIntento?.firma !== firma) {
@@ -129,7 +160,6 @@ export default function ProductDetail() {
   }
 
   async function ejecutarCompra() {
-    // La clave identifica el intento y permite reintentar sin crear pedidos duplicados.
     if (operacion.current || !compraIntento) return;
     operacion.current = true;
     const intento = compraIntento;
@@ -151,6 +181,9 @@ export default function ProductDetail() {
         id: pedido.id,
         estado: pedido.estado,
         montoTotal: pedido.monto_total,
+        metodoPago: pedido.metodo_pago,
+        fechaRecojo: pedido.fecha_recojo,
+        fechaExpiracion: pedido.fecha_expiracion,
       });
 
       // El stock lo decide PostgreSQL; puede haber otras compras concurrentes.
@@ -174,6 +207,31 @@ export default function ProductDetail() {
     } finally {
       operacion.current = false;
       setEnviando(false);
+    }
+  }
+
+  async function enviarReporte(event) {
+    event.preventDefault();
+    if (envioReporte.current || !producto) return;
+    envioReporte.current = true;
+    const solicitudActual = solicitud.current;
+    setEnviandoReporte(true);
+    setErrorReporte("");
+    try {
+      await api.post(`/productos/${producto.id}/reportes`, {
+        motivo: motivoReporte,
+        descripcion: descripcionReporte.trim() || undefined,
+      });
+      if (solicitudActual !== solicitud.current) return;
+      setReporteEnviado(true);
+      setModalReporteAbierto(false);
+      setDescripcionReporte("");
+      toast.success("Gracias. El equipo revisará esta publicación.");
+    } catch (err) {
+      if (solicitudActual === solicitud.current) setErrorReporte(mensajeError(err, "No se pudo enviar el reporte."));
+    } finally {
+      envioReporte.current = false;
+      setEnviandoReporte(false);
     }
   }
 
@@ -202,6 +260,8 @@ export default function ProductDetail() {
   const esVendedorDuenio = perfil?.id === producto.vendedor_id;
   const esRolVendedor = perfil?.rol === "vendedor";
   const puedeComprar = !enviando && !verificando && !requiereActualizar && !DEMO_MODE && perfil?.rol === "comprador" && perfil.activo !== false && ["disponible", "proximo_a_vencer"].includes(producto.estado) && producto.stock > 0 && vencimiento.dias > 0 && !esVendedorDuenio;
+  const puedeReportar = !DEMO_MODE && usuario && perfil?.activo !== false
+    && ["comprador", "vendedor"].includes(perfil?.rol) && !esVendedorDuenio;
 
   const totalPagar = (Number(producto.precio_actual) * Number(cantidad || 1)).toFixed(2);
   const totalAhorrado = (ahorro.montoAhorro * Number(cantidad || 1)).toFixed(2);
@@ -289,6 +349,24 @@ export default function ProductDetail() {
                   </svg>
                   {producto.perfiles?.ubicacion || producto.zona || "Tacna, Perú"}
                 </p>
+                {producto.reputacion_vendedor && (
+                  <p className="text-xs text-ink-soft mt-1.5 flex items-center gap-1" data-testid="reputacion-vendedor">
+                    <span className="text-amber-600 font-semibold" aria-hidden="true">★</span>
+                    {producto.reputacion_vendedor.total_calificaciones > 0 && producto.reputacion_vendedor.promedio != null ? (
+                      <>
+                        <span className="font-semibold text-forest-deep">
+                          {Number(producto.reputacion_vendedor.promedio).toFixed(1)}
+                        </span>
+                        <span>
+                          ({producto.reputacion_vendedor.total_calificaciones}{" "}
+                          {producto.reputacion_vendedor.total_calificaciones === 1 ? "calificación" : "calificaciones"})
+                        </span>
+                      </>
+                    ) : (
+                      <span>Aún sin calificaciones</span>
+                    )}
+                  </p>
+                )}
               </div>
             </div>
           </div>
@@ -412,6 +490,14 @@ export default function ProductDetail() {
             </div>
           )}
 
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-sage/30 pt-4">
+            <p className="text-xs text-ink-soft">¿Hay un problema con esta publicación?</p>
+            {reporteEnviado ? <span role="status" className="text-xs font-semibold text-forest">Reporte enviado para revisión</span>
+              : puedeReportar ? <Button variant="ghost" size="sm" onClick={() => { setErrorReporte(""); setModalReporteAbierto(true); }}>Reportar publicación</Button>
+                : !usuario ? <Link to="/iniciar-sesion" className="text-xs font-semibold text-moss underline">Inicia sesión para reportarla</Link>
+                  : null}
+          </div>
+
           {/* Caja de Acción de Compra */}
           <div className="bg-card border-2 border-forest/20 rounded-2xl p-5 shadow-card space-y-4">
             <h2 className="font-serif text-lg font-semibold text-forest-deep">
@@ -478,6 +564,50 @@ export default function ProductDetail() {
               </div>
             </div>
 
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label htmlFor="metodo-pago" className="block text-xs font-semibold text-ink-soft uppercase mb-1.5">
+                  Método de pago
+                </label>
+                <select
+                  id="metodo-pago"
+                  required
+                  value={metodoPago}
+                  onChange={(event) => setMetodoPago(event.target.value)}
+                  disabled={!puedeComprar || enviando || verificando}
+                  className="w-full h-10 border border-gray-300 bg-white rounded-xl px-3 text-sm focus:outline-none focus:ring-2 focus:ring-moss/40"
+                >
+                  {METODOS_PAGO.map((metodo) => (
+                    <option key={metodo.value} value={metodo.value}>{metodo.label}</option>
+                  ))}
+                </select>
+                <p className="text-[11px] text-ink-soft mt-1">
+                  El pago se coordina con el vendedor; ÓrbiKa no procesa cobros.
+                </p>
+              </div>
+
+              <div>
+                <label htmlFor="fecha-recojo" className="block text-xs font-semibold text-ink-soft uppercase mb-1.5">
+                  Fecha y hora de recojo
+                </label>
+                <input
+                  id="fecha-recojo"
+                  type="datetime-local"
+                  required
+                  step="60"
+                  min={fechaHoraLimaInput(new Date(Date.now() + 5 * 60 * 1000))}
+                  max={fechaHoraLimaInput(new Date(Date.now() + 6 * 60 * 60 * 1000))}
+                  value={fechaRecojo}
+                  onChange={(event) => setFechaRecojo(event.target.value)}
+                  disabled={!puedeComprar || enviando || verificando}
+                  className="w-full h-10 border border-gray-300 bg-white rounded-xl px-3 text-sm focus:outline-none focus:ring-2 focus:ring-moss/40"
+                />
+                <p className="text-[11px] text-ink-soft mt-1">
+                  Debe ser dentro de las próximas 6 horas. Si no se recoge, el pedido se cancela y el stock se libera.
+                </p>
+              </div>
+            </div>
+
             {/* Referencia opcional para entrega coordinada */}
             {modalidad === "coordinada" && (
               <div>
@@ -514,7 +644,6 @@ export default function ProductDetail() {
             </div>
 
             {/* Botón Principal de Compra */}
-            {/* Solo ofrece comprar a compradores habilitados y con una oferta disponible. */}
             {!usuario ? (
               <Link to="/iniciar-sesion" className="block text-center rounded-xl bg-forest text-white px-4 py-3 font-semibold">
                 Inicia sesión para comprar
@@ -569,6 +698,12 @@ export default function ProductDetail() {
                 <p className="text-xs text-forest/90">
                   Estado actual: <strong>{mensajeExito.estado}</strong> · Total: S/ {Number(mensajeExito.montoTotal).toFixed(2)}
                 </p>
+                {mensajeExito.fechaRecojo && (
+                  <p className="text-xs text-forest/90">
+                    Recojo: <strong>{new Date(mensajeExito.fechaRecojo).toLocaleString("es-PE", { timeZone: "America/Lima" })}</strong>
+                    {mensajeExito.metodoPago && <> · Pago: <strong>{etiquetaMetodoPago(mensajeExito.metodoPago)}</strong></>}
+                  </p>
+                )}
                 <div className="pt-1">
                   <Link
                     to="/mis-pedidos"
@@ -587,7 +722,6 @@ export default function ProductDetail() {
       </div>
 
       {/* Modal Accesible de Confirmación de Pedido */}
-      {/* Muestra al comprador la cantidad y el importe antes de enviar la orden. */}
       <ConfirmModal
         isOpen={modalConfirmarAbierto}
         onClose={() => { if (!operacion.current) setModalConfirmarAbierto(false); }}
@@ -596,8 +730,39 @@ export default function ProductDetail() {
         confirmLabel="Confirmar compra"
         cancelLabel="Revisar"
         loading={enviando}
-        message={`¿Deseas confirmar la compra de ${cantidad} unidad(es) de "${producto.nombre}" por un total de S/ ${totalPagar} con modalidad "${modalidad === "recojo" ? "Recojo en tienda" : "Entrega coordinada"}"?`}
+        message={`¿Deseas confirmar ${cantidad} unidad(es) de "${producto.nombre}" por S/ ${totalPagar}? Modalidad: ${modalidad === "recojo" ? "recojo en tienda" : "entrega coordinada"}. Pago: ${etiquetaMetodoPago(metodoPago)}. Recojo: ${fechaRecojo ? new Date(fechaHoraLimaAISO(fechaRecojo)).toLocaleString("es-PE", { timeZone: "America/Lima" }) : "sin definir"}. El pedido vence en 6 horas si no se recoge.`}
       />
+
+      <Modal isOpen={modalReporteAbierto}
+        onClose={() => { if (!envioReporte.current) setModalReporteAbierto(false); }}
+        title="Reportar publicación"
+        description={`Indica por qué debería revisarse “${producto.nombre}”.`}>
+        <form onSubmit={enviarReporte} className="space-y-4">
+          <div>
+            <label htmlFor="motivo-reporte" className="block text-sm font-semibold text-forest-deep mb-1">Motivo</label>
+            <select id="motivo-reporte" required value={motivoReporte} disabled={enviandoReporte}
+              onChange={(event) => setMotivoReporte(event.target.value)}
+              className="w-full border border-sage rounded-xl px-3 py-2.5 bg-white">
+              <option value="informacion_incorrecta">Información incorrecta</option>
+              <option value="producto_no_disponible">Producto no disponible</option>
+              <option value="contenido_inapropiado">Contenido inapropiado</option>
+              <option value="otro">Otro motivo</option>
+            </select>
+          </div>
+          <div>
+            <label htmlFor="descripcion-reporte" className="block text-sm font-semibold text-forest-deep mb-1">Detalle opcional</label>
+            <textarea id="descripcion-reporte" rows={4} maxLength={500} value={descripcionReporte}
+              disabled={enviandoReporte} onChange={(event) => setDescripcionReporte(event.target.value)}
+              placeholder="Describe brevemente lo que observaste."
+              className="w-full border border-sage rounded-xl px-3 py-2.5 bg-white" />
+          </div>
+          {errorReporte && <p role="alert" className="text-sm text-terra">{errorReporte}</p>}
+          <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
+            <Button variant="secondary" disabled={enviandoReporte} onClick={() => setModalReporteAbierto(false)}>Cancelar</Button>
+            <Button type="submit" loading={enviandoReporte}>Enviar reporte</Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

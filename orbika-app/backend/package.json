@@ -11,7 +11,8 @@
     "test:sprint4": "node scripts/test-sprint4-concurrency.js",
     "check:data": "node scripts/check-read-model.js",
     "seed:demo": "node scripts/seed-demo.js",
-    "test:sprints56": "node scripts/test-sprint4-concurrency.js --sprint56"
+    "test:sprints56": "node scripts/test-sprint4-concurrency.js --sprint56",
+    "test:sprints78": "vitest run test/sql/database.test.js test/http/app.test.js"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.45.4",

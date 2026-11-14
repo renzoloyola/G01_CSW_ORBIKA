@@ -13,7 +13,6 @@ const ETIQUETAS = {
 };
 
 export default function OrderActions({ pedido, rol, onDone }) {
-  // Las acciones visibles dependen del rol, estado y calificación que ya existe.
   const calificacion = Array.isArray(pedido.calificaciones) ? pedido.calificaciones[0] : pedido.calificaciones;
   const acciones = accionesPermitidas(rol, pedido.estado).filter(a => a !== "calificar" || !calificacion);
   const { toast } = useToast();
@@ -27,7 +26,6 @@ export default function OrderActions({ pedido, rol, onDone }) {
   const bloqueo = useRef(false);
 
   async function ejecutarAccionEstado(nuevoEstado) {
-    // El candado evita enviar dos cambios antes de que termine la primera solicitud.
     if (bloqueo.current) return;
     bloqueo.current = true;
     setError("");
@@ -47,7 +45,6 @@ export default function OrderActions({ pedido, rol, onDone }) {
   }
 
   async function confirmarCancelacion(motivo) {
-    // La API valida el estado y devuelve el stock en una sola operación.
     if (bloqueo.current) return;
     bloqueo.current = true;
     setError("");
@@ -68,7 +65,6 @@ export default function OrderActions({ pedido, rol, onDone }) {
   }
 
   async function enviarCalificacion(event) {
-    // El servidor valida que califique el comprador de un pedido completado.
     if (event) event.preventDefault();
     if (bloqueo.current) return;
     bloqueo.current = true;
@@ -115,7 +111,6 @@ export default function OrderActions({ pedido, rol, onDone }) {
           ))}
 
         {/* Acción de cancelar para el comprador */}
-        {/* Solo aparece cuando el comprador todavía puede cancelar el pedido. */}
         {acciones.includes("cancelar") && (
           <Button
             size="sm"
@@ -128,7 +123,6 @@ export default function OrderActions({ pedido, rol, onDone }) {
         )}
 
         {/* Acción de calificar para el comprador */}
-        {/* Permite elegir de una a cinco estrellas después de completar la compra. */}
         {acciones.includes("calificar") && (
           <Button
             size="sm"

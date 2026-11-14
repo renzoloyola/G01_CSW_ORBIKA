@@ -35,7 +35,7 @@ export async function comprobarSprint4({ origin, setup, login, producto, root })
     await page.locator("#cantidad-input").fill("2");
     state.catalogo = [{ ...producto, precio_actual: 4 }];
     await buy(page).click();
-    await page.getByRole("dialog").getByText(/total de S\/ 8.00/).waitFor();
+    await page.getByRole("dialog").getByText(/(?:total de |por )S\/ 8\.00/).waitFor();
     await capture(page, "confirmacion-precio-vigente.png", false);
     // Otro comprador consume la unidad restante: la UI debe consultar cero,
     // no restar dos al stock que recordaba (tres).
@@ -62,7 +62,7 @@ export async function comprobarSprint4({ origin, setup, login, producto, root })
     await page.getByRole("button", { name: "Revisar", exact: true }).click();
     state.catalogo = [{ ...producto, precio_actual: 4 }];
     await buy(page).click();
-    await page.getByRole("dialog").getByText(/total de S\/ 4.00/).waitFor();
+    await page.getByRole("dialog").getByText(/(?:total de |por )S\/ 4\.00/).waitFor();
     assert.equal(state.compras.length, 0);
   });
   await scenario("Conflicto de stock entre consulta y confirmación sin éxito falso", async ({ page, state }) => {
@@ -78,7 +78,7 @@ export async function comprobarSprint4({ origin, setup, login, producto, root })
     state.catalogo = [{ ...producto, modalidad_entrega: "ambas" }];
     await page.reload();
     await page.locator("#cantidad-input").fill("2");
-    await page.locator("select").selectOption("coordinada");
+    await page.locator("#modalidad-select").selectOption("coordinada");
     const referencia = page.getByPlaceholder("Ej. Calle San Martín 450, cerca al mercado central");
     await referencia.fill("Referencia de prueba");
     await buy(page).click();
@@ -90,7 +90,7 @@ export async function comprobarSprint4({ origin, setup, login, producto, root })
     try {
       assert.equal(state.compras.length, 1);
       assert.equal(await page.locator("#cantidad-input").isDisabled(), true);
-      assert.equal(await page.locator("select").isDisabled(), true);
+      assert.equal(await page.locator("#modalidad-select").isDisabled(), true);
       assert.equal(await referencia.isDisabled(), true);
       await page.keyboard.press("Escape");
       assert.equal(await page.getByRole("dialog").isVisible(), true);
@@ -140,7 +140,7 @@ export async function comprobarSprint4({ origin, setup, login, producto, root })
     assert.equal(state.compras.length, 0);
     await page.locator("#cantidad-input").fill("2");
     await buy(page).click();
-    await page.getByRole("dialog").getByText(/total de S\/ 10.00/).waitFor();
+    await page.getByRole("dialog").getByText(/(?:total de |por )S\/ 10\.00/).waitFor();
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     await capture(page, "confirmacion-320.png", false);
   });

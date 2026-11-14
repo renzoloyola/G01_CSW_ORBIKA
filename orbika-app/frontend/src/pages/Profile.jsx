@@ -6,7 +6,6 @@ import { usePageTitle } from "../hooks/usePageTitle";
 import { api } from "../services/api";
 
 export default function Profile() {
-  // La clave del perfil reinicia los campos al cambiar de cuenta.
   const { perfil, guardarPerfil } = useAuth();
   usePageTitle("Mi perfil");
   if (!perfil) return <StatePanel type="error" title="No se pudo cargar tu perfil" description="Vuelve a iniciar sesión para reintentar." />;
@@ -27,7 +26,6 @@ function ProfileForm({ perfil, guardar }) {
   const [error, setError] = useState("");
   const [exito, setExito] = useState(false);
   async function enviar(event) {
-    // Sube la imagen elegida y guarda su URL junto con el resto de datos.
     event.preventDefault();
     if (enviando.current || DEMO_MODE) return;
     enviando.current = true; setOcupado(true); setError(""); setExito(false);
@@ -68,7 +66,6 @@ function ProfileForm({ perfil, guardar }) {
       </fieldset>
       {error && <p role="alert" className="text-terra">{error}</p>}
       {exito && <p role="status" className="text-forest">Tu perfil se actualizó correctamente.</p>}
-      {/* El botón muestra el guardado en curso y queda inactivo en modo demo. */}
       <Button type="submit" loading={ocupado} disabled={DEMO_MODE}>Guardar cambios</Button>
     </form>
   </section>;

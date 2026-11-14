@@ -36,6 +36,9 @@ export default function Navbar() {
   }
 
   const esVendedor = perfil?.rol === "vendedor";
+  const esAdministrador = perfil?.rol === "administrador";
+  const etiquetaRol = esAdministrador ? "Administrador" : esVendedor ? "Vendedor" : "Comprador";
+  const puedeVerPedidos = Boolean(usuario && !esAdministrador);
 
   return (
     <header className="sticky top-0 z-40 bg-forest text-paper border-b border-forest-deep shadow-md">
@@ -95,6 +98,20 @@ export default function Navbar() {
             Catálogo
           </Link>
 
+          <Link
+            to="/impacto"
+            className={`transition-colors py-1 focus-visible:ring-2 focus-visible:ring-amber rounded-md focus:outline-none ${location.pathname === "/impacto" ? "text-amber font-semibold" : "text-paper/90 hover:text-white"}`}
+          >
+            Impacto
+          </Link>
+
+          {esAdministrador && <Link
+            to="/administracion"
+            className={`transition-colors py-1 focus-visible:ring-2 focus-visible:ring-amber rounded-md focus:outline-none ${location.pathname === "/administracion" ? "text-amber font-semibold" : "text-paper/90 hover:text-white"}`}
+          >
+            Administración
+          </Link>}
+
           {esVendedor && (
             <Link
               to="/publicar"
@@ -113,7 +130,7 @@ export default function Navbar() {
             </Link>
           )}
 
-          {usuario && (
+          {puedeVerPedidos && (
             <Link
               to="/mis-pedidos"
               className={`transition-colors py-1 focus-visible:ring-2 focus-visible:ring-amber rounded-md focus:outline-none ${
@@ -126,7 +143,6 @@ export default function Navbar() {
             </Link>
           )}
 
-          {/* El enlace al perfil y el nombre de cuenta reflejan la sesión actual. */}
           {usuario ? (
             <div className="flex items-center gap-3 pl-2 border-l border-forest-deep/60">
                 <div className="flex flex-col items-end">
@@ -139,7 +155,7 @@ export default function Navbar() {
                   size="sm"
                   className="mt-0.5"
                 >
-                  {esVendedor ? "Vendedor" : "Comprador"}
+                  {etiquetaRol}
                 </Badge>
               </div>
 
@@ -177,7 +193,7 @@ export default function Navbar() {
               variant={esVendedor ? "warning" : "info"}
               size="sm"
             >
-              {esVendedor ? "Vendedor" : "Comprador"}
+              {etiquetaRol}
             </Badge>
           )}
           <button
@@ -245,6 +261,19 @@ export default function Navbar() {
               </svg>
             </Link>
 
+            <Link
+              to="/impacto"
+              className={`p-2.5 rounded-xl transition-colors flex items-center justify-between ${location.pathname === "/impacto" ? "bg-forest text-amber font-semibold" : "text-paper/90 hover:bg-forest"}`}
+            >
+              <span>Impacto de ÓrbiKa</span>
+              <svg className="w-4 h-4 opacity-60" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="9 18 15 12 9 6" /></svg>
+            </Link>
+
+            {esAdministrador && <Link to="/administracion" className={`p-2.5 rounded-xl transition-colors flex items-center justify-between ${location.pathname === "/administracion" ? "bg-forest text-amber font-semibold" : "text-paper/90 hover:bg-forest"}`}>
+              <span>Administración</span>
+              <svg className="w-4 h-4 opacity-60" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="9 18 15 12 9 6" /></svg>
+            </Link>}
+
             {esVendedor && (
               <Link
                 to="/publicar"
@@ -261,7 +290,7 @@ export default function Navbar() {
               </Link>
             )}
 
-            {usuario && (
+            {puedeVerPedidos && (
               <Link
                 to="/mis-pedidos"
                 className={`p-2.5 rounded-xl transition-colors flex items-center justify-between ${
@@ -279,8 +308,7 @@ export default function Navbar() {
           </div>
 
           <div className="pt-3 border-t border-forest/60">
-          {/* El menú móvil ofrece las mismas rutas principales y opciones de cuenta. */}
-          {usuario ? (
+            {usuario ? (
               <Button
                 variant="secondary"
                 fullWidth

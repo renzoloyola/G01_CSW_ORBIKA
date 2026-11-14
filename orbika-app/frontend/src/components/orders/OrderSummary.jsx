@@ -1,20 +1,18 @@
+import { calcularImpactoPedidos } from "../../pages/order.helpers";
+
 export default function OrderSummary({ pedidos = [], rol = "comprador" }) {
   if (pedidos.length === 0) return null;
 
   const esVendedor = rol === "vendedor";
+  const impacto = calcularImpactoPedidos(pedidos);
+  const pendientesAtencion = pedidos.filter((p) =>
+    ["creado", "preparando", "listo_para_entrega", "entregado"].includes(p.estado)
+  ).length;
 
   if (esVendedor) {
     // Métricas del vendedor
-    const completados = pedidos.filter((p) => p.estado === "completado");
-    const ingresosTotales = completados
-      .reduce((acc, p) => acc + (Number(p.monto_total) || 0), 0);
-
-    const unidadesVendidas = completados
-      .reduce((acc, p) => acc + (Number(p.cantidad) || 0), 0);
-
-    const pendientesAtencion = pedidos.filter((p) =>
-      ["creado", "preparando", "listo_para_entrega", "entregado"].includes(p.estado)
-    ).length;
+    const ingresosTotales = impacto.montoTotal;
+    const unidadesVendidas = impacto.unidadesRevalorizadas;
 
     return (
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
@@ -75,21 +73,18 @@ export default function OrderSummary({ pedidos = [], rol = "comprador" }) {
   }
 
   // Métricas del comprador
-  const completados = pedidos.filter((p) => p.estado === "completado");
-  const totalInvertido = completados.reduce(
-    (acc, p) => acc + (Number(p.monto_total) || 0),
-    0
-  );
-  const unidadesRescatadas = completados.reduce(
-    (acc, p) => acc + (Number(p.cantidad) || 0),
-    0
-  );
-  const pedidosActivos = pedidos.filter((p) =>
-    ["creado", "preparando", "listo_para_entrega", "entregado"].includes(p.estado)
-  ).length;
+  const totalInvertido = impacto.montoTotal;
+  const unidadesRescatadas = impacto.unidadesRevalorizadas;
+  const pedidosActivos = pendientesAtencion;
+  const mostrarImpactoDetalle =
+    impacto.pedidosCompletados > 0 && (impacto.unidadesConAhorro > 0 || impacto.unidadesConPeso > 0);
 
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+    <div
+      className={`grid grid-cols-1 ${
+        mostrarImpactoDetalle ? "sm:grid-cols-2 lg:grid-cols-4" : "sm:grid-cols-3"
+      } gap-4 mb-6`}
+    >
       <div className="bg-card border border-sage/40 rounded-2xl p-4 shadow-xs">
         <span className="text-[11px] font-semibold text-ink-soft uppercase block">
           Alimentos rescatados
@@ -127,6 +122,26 @@ export default function OrderSummary({ pedidos = [], rol = "comprador" }) {
             : "No tienes pedidos pendientes"}
         </span>
       </div>
+
+      {mostrarImpactoDetalle && (
+        <div className="bg-card border border-sage/40 rounded-2xl p-4 shadow-xs">
+          <span className="text-[11px] font-semibold text-ink-soft uppercase block">
+            Ahorro y peso rescatado
+          </span>
+          <span className="font-serif text-2xl font-bold text-forest-deep mt-1 block">
+            {impacto.unidadesConAhorro > 0
+              ? `S/ ${impacto.ahorroEstimado.toFixed(2)}`
+              : `${impacto.kilogramosEstimados} kg`}
+          </span>
+          <span className="text-[11px] text-moss font-medium mt-0.5 block">
+            {impacto.unidadesConAhorro > 0 && impacto.unidadesConPeso > 0
+              ? `Ahorro estimado y ~${impacto.kilogramosEstimados} kg recuperados`
+              : impacto.unidadesConAhorro > 0
+                ? "Ahorro estimado según precio original"
+                : "Peso estimado de pedidos completados"}
+          </span>
+        </div>
+      )}
     </div>
   );
 }

@@ -8,11 +8,13 @@ import path from "node:path";
 import { comprobarSprint3 } from "./sprint3-checks.mjs";
 import { comprobarSprint4 } from "./sprint4-checks.mjs";
 import { comprobarSprints56 } from "./sprints56-checks.mjs";
+import { comprobarSprints78 } from "./sprints78-checks.mjs";
 const sprint56 = process.argv.includes("--sprint56");
+const sprint78 = process.argv.includes("--sprint78");
 const sprint3 = process.argv.includes("--sprint3");
 const sprint4 = process.argv.includes("--sprint4");
-const produccion = sprint3 || sprint4 || sprint56;
-const buildDir = `test-results/sprint${sprint4 ? 4 : 3}-build`;
+const produccion = sprint3 || sprint4 || sprint56 || sprint78;
+const buildDir = sprint78 ? "test-results/sprints-07-08-build" : `test-results/sprint${sprint4 ? 4 : 3}-build`;
 const { chromium } = await import(process.env.ORBIKA_PLAYWRIGHT_ENTRYPOINT
   ? pathToFileURL(process.env.ORBIKA_PLAYWRIGHT_ENTRYPOINT).href : "playwright");
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -59,7 +61,10 @@ async function start(port, demo) {
 }
 async function setup(origin) {
   const context = await browser.newContext();
-  const state = { actor: "buyer", signupMode: "pending", recoveryError: false, signupRequests: [], catalogo: [producto], pedidos: [], pedidoError: false, categoriasError: false, catalogRequests: [], delay: 0, slowSearch: null, catalogError: false, rejectCompra: true, rejectPublicacion: true, compras: [], publicaciones: [], imagenes: 0, apiCalls: 0, supabaseCalls: 0 };
+  const state = { actor: "buyer", signupMode: "pending", recoveryError: false, signupRequests: [], catalogo: [producto], pedidos: [], pedidoError: false, categoriasError: false, catalogRequests: [], delay: 0, slowSearch: null, catalogError: false, rejectCompra: true, rejectPublicacion: true, compras: [], publicaciones: [], imagenes: 0, apiCalls: 0, supabaseCalls: 0,
+    impacto: { pedidos_completados: 2, unidades_revalorizadas: 3, kilogramos_estimados: 1, unidades_con_peso: 2, unidades_peso_desconocido: 1, ahorro_estimado: 10, unidades_con_precio_historico: 2, unidades_precio_desconocido: 1 },
+    reportes: [{ id: 701, producto_id: 501, motivo: "informacion_incorrecta", descripcion: "Verificar la publicación", estado: "pendiente", creado_en: "2026-11-12T10:00:00Z", producto: { nombre: "Pan de prueba", foto_url: null }, reportante: { nombre: "Cuenta de prueba", rol: "comprador" } }],
+    cuentas: [{ id: "buyer-id", nombre: "Comprador de prueba", correo: "comprador@example.test", rol: "comprador", activo: true, creado_en: "2026-11-01T10:00:00Z" }, { id: "seller-id", nombre: "Vendedor de prueba", correo: "vendedor@example.test", rol: "vendedor", activo: true, creado_en: "2026-11-01T10:00:00Z" }], auditoria: [], rutasAdministrativas: [], reportSent: false, productoRetirado: false };
   state.perfiles = {};
   state.comprasConfirmadas = new Map();
   await context.route("**/*", async (route) => {
@@ -71,7 +76,7 @@ async function setup(origin) {
     if (url.port === "54329") {
       if (url.pathname === "/auth/v1/token") {
         const email = req.postDataJSON().email;
-        state.actor = email.startsWith("seller") ? "seller" : "buyer";
+        state.actor = email.startsWith("seller") ? "seller" : email.startsWith("admin") ? "admin" : "buyer";
         return json(authSession(state.actor, email));
       }
       if (url.pathname === "/auth/v1/signup") {
@@ -85,12 +90,49 @@ async function setup(origin) {
       }
       if (url.pathname === "/auth/v1/recover") return state.recoveryError
         ? json({ msg: "Too many requests", code: "over_email_send_rate_limit" }, 429) : json({});
-      if (url.pathname === "/rest/v1/perfiles") return json(state.perfiles[state.actor] || { id: state.actor, nombre: "Cuenta de prueba", rol: state.actor === "seller" ? "vendedor" : "comprador", activo: true });
+      if (url.pathname === "/rest/v1/perfiles") return json(state.perfiles[state.actor] || { id: state.actor, nombre: "Cuenta de prueba", rol: state.actor === "seller" ? "vendedor" : state.actor === "admin" ? "administrador" : "comprador", activo: true });
       if (url.pathname === "/rest/v1/categorias") return state.categoriasError ? json({ message: "Error de categorías" }, 503) : json([{ id: 1, nombre: "Panadería" }, { id: 2, nombre: "Frutas" }]);
       return json({});
     }
     if (url.port === "4019") {
       state.apiCalls++;
+      if (url.pathname === "/api/impacto" && req.method() === "GET") return json(state.impacto);
+      if (url.pathname === "/api/admin/cuentas" && req.method() === "GET") {
+        if (state.actor !== "admin") { state.rutasAdministrativas.push(url.pathname); return json({ error: "No autorizado" }, 403); }
+        return json(state.cuentas);
+      }
+      if (url.pathname.startsWith("/api/admin/cuentas/") && req.method() === "PATCH") {
+        if (state.actor !== "admin") { state.rutasAdministrativas.push(url.pathname); return json({ error: "No autorizado" }, 403); }
+        const id = url.pathname.split("/")[4]; const cuenta = state.cuentas.find((item) => item.id === id);
+        if (!cuenta) return json({ error: "Cuenta no encontrada" }, 404);
+        cuenta.activo = req.postDataJSON().activo;
+        state.auditoria.unshift({ id: state.auditoria.length + 1, actor_id: "admin", accion: cuenta.activo ? "reactivar_cuenta" : "suspender_cuenta", objeto_tipo: "cuenta", objeto_id: id, resultado: "completado", detalle: {}, creado_en: new Date().toISOString() });
+        return json(cuenta);
+      }
+      if (url.pathname === "/api/admin/reportes" && req.method() === "GET") {
+        if (state.actor !== "admin") { state.rutasAdministrativas.push(url.pathname); return json({ error: "No autorizado" }, 403); }
+        return json(state.reportes.filter((item) => item.estado === "pendiente"));
+      }
+      if (url.pathname.startsWith("/api/admin/reportes/") && req.method() === "PATCH") {
+        if (state.actor !== "admin") { state.rutasAdministrativas.push(url.pathname); return json({ error: "No autorizado" }, 403); }
+        const id = Number(url.pathname.split("/")[4]); const reporte = state.reportes.find((item) => item.id === id);
+        if (!reporte) return json({ error: "Reporte no encontrado" }, 404);
+        const input = req.postDataJSON(); reporte.estado = input.accion === "retirar" ? "atendido" : "descartado";
+        state.productoRetirado = input.accion === "retirar";
+        state.auditoria.unshift({ id: state.auditoria.length + 1, actor_id: "admin", accion: input.accion === "retirar" ? "retirar_publicacion_reportada" : "descartar_reporte_publicacion", objeto_tipo: "publicacion", objeto_id: String(reporte.producto_id), resultado: "completado", detalle: { resolucion: input.resolucion }, creado_en: new Date().toISOString() });
+        return json({ id, producto_id: reporte.producto_id, estado: reporte.estado, resolucion: input.resolucion });
+      }
+      if (url.pathname === "/api/admin/auditoria" && req.method() === "GET") {
+        if (state.actor !== "admin") { state.rutasAdministrativas.push(url.pathname); return json({ error: "No autorizado" }, 403); }
+        return json(state.auditoria);
+      }
+      if (url.pathname === "/api/productos/501/reportes" && req.method() === "POST") {
+        if (state.actor === "seller" || state.actor === "admin") return json({ error: "No autorizado" }, 403);
+        if (state.reportSent) return json({ error: "Ya reportaste esta publicación." }, 409);
+        state.reportSent = true;
+        state.reportes.push({ id: 702, producto_id: 501, ...req.postDataJSON(), estado: "pendiente", creado_en: new Date().toISOString(), producto: { nombre: producto.nombre }, reportante: { nombre: "Cuenta de prueba", rol: "comprador" } });
+        return json(state.reportes.at(-1), 201);
+      }
       if (url.pathname === '/api/perfil' && req.method() === 'PATCH') {
         if (state.profileError) return json({error:'No se pudo guardar el perfil'},502);
         state.perfiles[state.actor] = {id:state.actor,correo:`${state.actor}@example.test`,rol:state.actor === 'seller' ? 'vendedor' : 'comprador',activo:true,...req.postDataJSON()};
@@ -242,7 +284,9 @@ try {
   const liveOrigin = await start(5187, false);
   const demoOrigin = produccion ? null : await start(5188, true);
   browser = await chromium.launch({ channel: process.env.ORBIKA_BROWSER_CHANNEL || "msedge", headless: true });
-  if (sprint56) {
+  if (sprint78) {
+    await comprobarSprints78({ origin: liveOrigin, setup, login, root });
+  } else if (sprint56) {
     await comprobarSprints56({origin:liveOrigin,setup,login,root});
   } else if (sprint4) {
     await comprobarSprint4({ origin: liveOrigin, setup, login, producto, root });
