@@ -99,15 +99,24 @@ export default function MyOrders() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
           {esVendedor ? (
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={() => navigate("/publicar")}
-            >
-              Publicar nuevo producto
-            </Button>
+            <>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => navigate("/estadisticas")}
+              >
+                Ver estadísticas de ventas
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => navigate("/publicar")}
+              >
+                Publicar nuevo producto
+              </Button>
+            </>
           ) : (
             <Button
               variant="outline"

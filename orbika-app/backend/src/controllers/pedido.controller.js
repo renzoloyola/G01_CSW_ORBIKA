@@ -45,3 +45,15 @@ export async function calificar(req, res, next) {
     next(err);
   }
 }
+
+export async function estadisticas(req, res, next) {
+  try {
+    const datos = await pedidoService.obtenerEstadisticasVentas(req.perfil, {
+      desde: req.query.desde,
+      hasta: req.query.hasta,
+    });
+    res.json(datos);
+  } catch (err) {
+    next(err);
+  }
+}

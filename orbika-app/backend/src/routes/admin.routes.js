@@ -9,5 +9,8 @@ router.patch("/cuentas/:id/estado", adminController.cambiarEstadoCuenta);
 router.get("/reportes", adminController.reportes);
 router.patch("/reportes/:id", adminController.moderarReporte);
 router.get("/auditoria", adminController.auditoria);
+router.get("/categorias", adminController.categorias);
+router.post("/categorias", adminController.crearCategoria);
+router.patch("/categorias/:id", adminController.actualizarCategoria);
 
 export default router;

@@ -131,16 +131,50 @@ export default function Navbar() {
           )}
 
           {puedeVerPedidos && (
-            <Link
-              to="/mis-pedidos"
-              className={`transition-colors py-1 focus-visible:ring-2 focus-visible:ring-amber rounded-md focus:outline-none ${
-                location.pathname === "/mis-pedidos"
-                  ? "text-amber font-semibold"
-                  : "text-paper/90 hover:text-white"
-              }`}
-            >
-              {esVendedor ? "Mis ventas" : "Mis compras"}
-            </Link>
+            <>
+              <Link
+                to="/mis-pedidos"
+                className={`transition-colors py-1 focus-visible:ring-2 focus-visible:ring-amber rounded-md focus:outline-none ${
+                  location.pathname === "/mis-pedidos"
+                    ? "text-amber font-semibold"
+                    : "text-paper/90 hover:text-white"
+                }`}
+              >
+                {esVendedor ? "Mis ventas" : "Mis compras"}
+              </Link>
+              {esVendedor && (
+                <Link
+                  to="/estadisticas"
+                  className={`transition-colors py-1 focus-visible:ring-2 focus-visible:ring-amber rounded-md focus:outline-none ${
+                    location.pathname === "/estadisticas"
+                      ? "text-amber font-semibold"
+                      : "text-paper/90 hover:text-white"
+                  }`}
+                >
+                  Estadísticas
+                </Link>
+              )}
+              <Link
+                to="/mis-favoritos"
+                className={`transition-colors py-1 focus-visible:ring-2 focus-visible:ring-amber rounded-md focus:outline-none ${
+                  location.pathname === "/mis-favoritos"
+                    ? "text-amber font-semibold"
+                    : "text-paper/90 hover:text-white"
+                }`}
+              >
+                Favoritos
+              </Link>
+              <Link
+                to="/mensajes"
+                className={`transition-colors py-1 focus-visible:ring-2 focus-visible:ring-amber rounded-md focus:outline-none ${
+                  location.pathname === "/mensajes"
+                    ? "text-amber font-semibold"
+                    : "text-paper/90 hover:text-white"
+                }`}
+              >
+                Mensajes
+              </Link>
+            </>
           )}
 
           {usuario ? (
@@ -291,19 +325,75 @@ export default function Navbar() {
             )}
 
             {puedeVerPedidos && (
-              <Link
-                to="/mis-pedidos"
-                className={`p-2.5 rounded-xl transition-colors flex items-center justify-between ${
-                  location.pathname === "/mis-pedidos"
-                    ? "bg-forest text-amber font-semibold"
-                    : "text-paper/90 hover:bg-forest"
-                }`}
-              >
-                <span>{esVendedor ? "Mis ventas y pedidos" : "Mis compras y pedidos"}</span>
-                <svg className="w-4 h-4 opacity-60" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <polyline points="9 18 15 12 9 6" />
-                </svg>
-              </Link>
+              <>
+                <Link
+                  to="/mis-pedidos"
+                  className={`p-2.5 rounded-xl transition-colors flex items-center justify-between ${
+                    location.pathname === "/mis-pedidos"
+                      ? "bg-forest text-amber font-semibold"
+                      : "text-paper/90 hover:bg-forest"
+                  }`}
+                >
+                  <span>{esVendedor ? "Mis ventas y pedidos" : "Mis compras y pedidos"}</span>
+                  <svg className="w-4 h-4 opacity-60" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <polyline points="9 18 15 12 9 6" />
+                  </svg>
+                </Link>
+                {esVendedor && (
+                  <Link
+                    to="/estadisticas"
+                    className={`p-2.5 rounded-xl transition-colors flex items-center justify-between ${
+                      location.pathname === "/estadisticas"
+                        ? "bg-forest text-amber font-semibold"
+                        : "text-paper/90 hover:bg-forest"
+                    }`}
+                  >
+                    <span>Estadísticas de ventas</span>
+                    <svg className="w-4 h-4 opacity-60" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                      <polyline points="9 18 15 12 9 6" />
+                    </svg>
+                  </Link>
+                )}
+                <Link
+                  to="/mis-favoritos"
+                  className={`p-2.5 rounded-xl transition-colors flex items-center justify-between ${
+                    location.pathname === "/mis-favoritos"
+                      ? "bg-forest text-amber font-semibold"
+                      : "text-paper/90 hover:bg-forest"
+                  }`}
+                >
+                  <span>Mis favoritos</span>
+                  <svg className="w-4 h-4 opacity-60" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <polyline points="9 18 15 12 9 6" />
+                  </svg>
+                </Link>
+                <Link
+                  to="/mensajes"
+                  className={`p-2.5 rounded-xl transition-colors flex items-center justify-between ${
+                    location.pathname === "/mensajes"
+                      ? "bg-forest text-amber font-semibold"
+                      : "text-paper/90 hover:bg-forest"
+                  }`}
+                >
+                  <span>Mensajes y consultas</span>
+                  <svg className="w-4 h-4 opacity-60" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <polyline points="9 18 15 12 9 6" />
+                  </svg>
+                </Link>
+                <Link
+                  to="/plan-premium"
+                  className={`p-2.5 rounded-xl transition-colors flex items-center justify-between ${
+                    location.pathname === "/plan-premium"
+                      ? "bg-forest text-amber font-semibold"
+                      : "text-paper/90 hover:bg-forest"
+                  }`}
+                >
+                  <span>Plan Premium</span>
+                  <svg className="w-4 h-4 opacity-60" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <polyline points="9 18 15 12 9 6" />
+                  </svg>
+                </Link>
+              </>
             )}
           </div>
 

@@ -18,6 +18,10 @@ const NotFound = lazy(() => import("./pages/NotFound"));
 const Profile = lazy(() => import("./pages/Profile"));
 const Impact = lazy(() => import("./pages/Impact"));
 const AdminPanel = lazy(() => import("./pages/AdminPanel"));
+const Favorites = lazy(() => import("./pages/Favorites"));
+const Messages = lazy(() => import("./pages/Messages"));
+const PremiumPlan = lazy(() => import("./pages/PremiumPlan"));
+const SalesStats = lazy(() => import("./pages/SalesStats"));
 
 export default function App() {
   return (
@@ -46,6 +50,10 @@ export default function App() {
           <Route path="/recuperar-contrasena" element={<RecoverPassword />} />
           <Route path="/actualizar-contrasena" element={<UpdatePassword />} />
           <Route path="/mi-perfil" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
+          <Route path="/mis-favoritos" element={<ProtectedRoute><Favorites /></ProtectedRoute>} />
+          <Route path="/mensajes" element={<ProtectedRoute><Messages /></ProtectedRoute>} />
+          <Route path="/plan-premium" element={<ProtectedRoute><PremiumPlan /></ProtectedRoute>} />
+          <Route path="/estadisticas" element={<ProtectedRoute rolRequerido="vendedor"><SalesStats /></ProtectedRoute>} />
           <Route path="/impacto" element={<Impact />} />
           <Route path="/administracion" element={<ProtectedRoute rolRequerido="administrador"><AdminPanel /></ProtectedRoute>} />
           <Route

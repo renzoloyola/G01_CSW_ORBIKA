@@ -63,6 +63,13 @@ export default function ProductDetail() {
   const [enviandoReporte, setEnviandoReporte] = useState(false);
   const [reporteEnviado, setReporteEnviado] = useState(false);
   const envioReporte = useRef(false);
+  const [esFavorito, setEsFavorito] = useState(false);
+  const [guardandoFavorito, setGuardandoFavorito] = useState(false);
+  const [modalMensajeAbierto, setModalMensajeAbierto] = useState(false);
+  const [textoMensaje, setTextoMensaje] = useState("");
+  const [errorMensaje, setErrorMensaje] = useState("");
+  const [enviandoMensaje, setEnviandoMensaje] = useState(false);
+  const [mensajeEnviado, setMensajeEnviado] = useState(false);
   const idCargado = useRef(null);
 
   function cargarDetalle() {
@@ -79,6 +86,11 @@ export default function ProductDetail() {
       setReporteEnviado(false);
       setDescripcionReporte("");
       setErrorReporte("");
+      setEsFavorito(false);
+      setModalMensajeAbierto(false);
+      setTextoMensaje("");
+      setErrorMensaje("");
+      setMensajeEnviado(false);
       idCargado.current = id;
     }
     marketplace.obtenerProducto(id)
@@ -101,6 +113,21 @@ export default function ProductDetail() {
     return () => { solicitud.current++; };
   }, [id]);
 
+  useEffect(() => {
+    if (DEMO_MODE || !usuario || !["comprador", "vendedor"].includes(perfil?.rol)) {
+      setEsFavorito(false);
+      return;
+    }
+    let vigente = true;
+    marketplace.listarFavoritos()
+      .then((lista) => {
+        if (!vigente || !Array.isArray(lista)) return;
+        setEsFavorito(lista.some((fav) => Number(fav.producto_id) === Number(id)));
+      })
+      .catch(() => { });
+    return () => { vigente = false; };
+  }, [id, usuario, perfil?.rol]);
+
   async function abrirModalCompra() {
     if (operacion.current) return;
     if (!cantidadValida(cantidad, producto?.stock || 0)) {
@@ -111,7 +138,7 @@ export default function ProductDetail() {
     const fechaRecojoMs = fechaRecojoISO ? Date.parse(fechaRecojoISO) : Number.NaN;
     const ahora = Date.now();
     if (!Number.isFinite(fechaRecojoMs) || fechaRecojoMs <= ahora
-        || fechaRecojoMs > ahora + 6 * 60 * 60 * 1000) {
+      || fechaRecojoMs > ahora + 6 * 60 * 60 * 1000) {
       setErrorCompra("Elige una hora de recojo dentro de las próximas 6 horas.");
       return;
     }
@@ -235,6 +262,47 @@ export default function ProductDetail() {
     }
   }
 
+  async function alternarFavorito() {
+    if (guardandoFavorito || !producto || DEMO_MODE) return;
+    setGuardandoFavorito(true);
+    try {
+      if (esFavorito) {
+        await marketplace.eliminarFavorito(producto.id);
+        setEsFavorito(false);
+        toast.info("Producto quitado de tus favoritos.");
+      } else {
+        await marketplace.agregarFavorito(producto.id);
+        setEsFavorito(true);
+        toast.success("Producto guardado en tus favoritos.");
+      }
+    } catch (err) {
+      toast.error(mensajeError(err, "No se pudo actualizar tus favoritos."));
+    } finally {
+      setGuardandoFavorito(false);
+    }
+  }
+
+  async function enviarConsultaVendedor(event) {
+    event.preventDefault();
+    if (enviandoMensaje || !producto || !textoMensaje.trim() || DEMO_MODE) return;
+    setEnviandoMensaje(true);
+    setErrorMensaje("");
+    try {
+      await marketplace.enviarMensaje({
+        productoId: producto.id,
+        mensaje: textoMensaje.trim(),
+      });
+      setMensajeEnviado(true);
+      setModalMensajeAbierto(false);
+      setTextoMensaje("");
+      toast.success("Tu consulta fue enviada al vendedor.");
+    } catch (err) {
+      setErrorMensaje(mensajeError(err, "No se pudo enviar el mensaje al vendedor."));
+    } finally {
+      setEnviandoMensaje(false);
+    }
+  }
+
   if (cargando) {
     return <SkeletonDetail />;
   }
@@ -339,9 +407,16 @@ export default function ProductDetail() {
                 {(producto.perfiles?.nombre_negocio || producto.perfiles?.nombre || "Ó").charAt(0).toUpperCase()}
               </div>
               <div className="min-w-0 flex-1">
-                <p className="font-semibold text-forest-deep text-sm truncate">
-                  {producto.perfiles?.nombre_negocio || producto.perfiles?.nombre || "Comercio local aliado"}
-                </p>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <p className="font-semibold text-forest-deep text-sm truncate">
+                    {producto.perfiles?.nombre_negocio || producto.perfiles?.nombre || "Comercio local aliado"}
+                  </p>
+                  {producto.perfiles?.plan_premium && (
+                    <span className="bg-amber/25 text-forest-deep text-[11px] font-bold px-2 py-0.5 rounded-full">
+                      ★ Destacado
+                    </span>
+                  )}
+                </div>
                 <p className="text-xs text-ink-soft truncate flex items-center gap-1">
                   <svg className="w-3.5 h-3.5 text-moss shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                     <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
@@ -369,6 +444,30 @@ export default function ProductDetail() {
                 )}
               </div>
             </div>
+
+            {puedeReportar && (
+              <div className="mt-3 pt-3 border-t border-sage/30 flex items-center justify-between gap-2 flex-wrap">
+                {mensajeEnviado ? (
+                  <div className="flex items-center gap-2 text-xs text-forest font-semibold" role="status">
+                    <span>Consulta enviada al vendedor</span>
+                    <Link to="/mensajes" className="underline hover:text-forest-deep">
+                      Ver mis mensajes
+                    </Link>
+                  </div>
+                ) : (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setErrorMensaje("");
+                      setModalMensajeAbierto(true);
+                    }}
+                  >
+                    Contactar al vendedor
+                  </Button>
+                )}
+              </div>
+            )}
           </div>
         </div>
 
@@ -429,11 +528,10 @@ export default function ProductDetail() {
 
             {/* Banner de Vencimiento Inteligente */}
             <div
-              className={`mt-4 rounded-xl p-3.5 flex items-start gap-2.5 text-xs sm:text-sm border ${
-                vencimiento.esCritico
+              className={`mt-4 rounded-xl p-3.5 flex items-start gap-2.5 text-xs sm:text-sm border ${vencimiento.esCritico
                   ? "bg-terra-pale/60 border-terra/30 text-terra"
                   : "bg-sage-pale/40 border-sage/60 text-forest-deep"
-              }`}
+                }`}
             >
               <svg
                 className="w-5 h-5 shrink-0 mt-0.5"
@@ -491,11 +589,25 @@ export default function ProductDetail() {
           )}
 
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-sage/30 pt-4">
-            <p className="text-xs text-ink-soft">¿Hay un problema con esta publicación?</p>
-            {reporteEnviado ? <span role="status" className="text-xs font-semibold text-forest">Reporte enviado para revisión</span>
-              : puedeReportar ? <Button variant="ghost" size="sm" onClick={() => { setErrorReporte(""); setModalReporteAbierto(true); }}>Reportar publicación</Button>
-                : !usuario ? <Link to="/iniciar-sesion" className="text-xs font-semibold text-moss underline">Inicia sesión para reportarla</Link>
-                  : null}
+            <div className="flex flex-wrap items-center gap-2">
+              {!DEMO_MODE && usuario && perfil?.activo !== false && ["comprador", "vendedor"].includes(perfil?.rol) && (
+                <Button
+                  variant={esFavorito ? "amber" : "secondary"}
+                  size="sm"
+                  loading={guardandoFavorito}
+                  onClick={alternarFavorito}
+                >
+                  {esFavorito ? "♥ Guardado en favoritos" : "♡ Guardar en favoritos"}
+                </Button>
+              )}
+            </div>
+            <div className="flex items-center gap-2">
+              <p className="text-xs text-ink-soft">¿Hay un problema con esta publicación?</p>
+              {reporteEnviado ? <span role="status" className="text-xs font-semibold text-forest">Reporte enviado para revisión</span>
+                : puedeReportar ? <Button variant="ghost" size="sm" onClick={() => { setErrorReporte(""); setModalReporteAbierto(true); }}>Reportar publicación</Button>
+                  : !usuario ? <Link to="/iniciar-sesion" className="text-xs font-semibold text-moss underline">Inicia sesión para reportarla</Link>
+                    : null}
+            </div>
           </div>
 
           {/* Caja de Acción de Compra */}
@@ -664,12 +776,12 @@ export default function ProductDetail() {
                 {producto.stock <= 0
                   ? "Producto agotado"
                   : producto.estado === "vendido"
-                  ? "Producto ya vendido"
-                  : DEMO_MODE
-                  ? "Demostración: solo lectura"
-                  : vencimiento.dias <= 0
-                  ? "Producto no disponible por vencimiento"
-                  : "Rescatar este alimento ahora"}
+                    ? "Producto ya vendido"
+                    : DEMO_MODE
+                      ? "Demostración: solo lectura"
+                      : vencimiento.dias <= 0
+                        ? "Producto no disponible por vencimiento"
+                        : "Rescatar este alimento ahora"}
               </Button>
             )}
 
@@ -760,6 +872,41 @@ export default function ProductDetail() {
           <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
             <Button variant="secondary" disabled={enviandoReporte} onClick={() => setModalReporteAbierto(false)}>Cancelar</Button>
             <Button type="submit" loading={enviandoReporte}>Enviar reporte</Button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        isOpen={modalMensajeAbierto}
+        onClose={() => { if (!enviandoMensaje) setModalMensajeAbierto(false); }}
+        title="Contactar al vendedor"
+        description={`Envía una consulta a ${producto.perfiles?.nombre_negocio || producto.perfiles?.nombre || "este comercio"} sobre “${producto.nombre}”.`}
+      >
+        <form onSubmit={enviarConsultaVendedor} className="space-y-4">
+          <div>
+            <label htmlFor="mensaje-vendedor" className="block text-sm font-semibold text-forest-deep mb-1">
+              Tu mensaje o consulta
+            </label>
+            <textarea
+              id="mensaje-vendedor"
+              rows={4}
+              maxLength={1000}
+              required
+              disabled={enviandoMensaje}
+              value={textoMensaje}
+              onChange={(event) => setTextoMensaje(event.target.value)}
+              placeholder="Ej. ¿A qué hora puedo pasar hoy a recoger el pedido?"
+              className="w-full border border-sage rounded-xl px-3 py-2.5 bg-white"
+            />
+          </div>
+          {errorMensaje && <p role="alert" className="text-sm text-terra">{errorMensaje}</p>}
+          <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
+            <Button variant="secondary" disabled={enviandoMensaje} onClick={() => setModalMensajeAbierto(false)}>
+              Cancelar
+            </Button>
+            <Button type="submit" loading={enviandoMensaje}>
+              Enviar consulta
+            </Button>
           </div>
         </form>
       </Modal>

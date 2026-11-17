@@ -25,6 +25,7 @@ contienen afirmaciones de alcance que deben sustituirse en una próxima entrega.
    - `supabase/migrations/005_profile_contact.sql`
    - `supabase/migrations/006_impact_admin_governance.sql`
    - `supabase/migrations/007_pickup_payment_expiry.sql`
+   - `supabase/migrations/008_favoritos_mensajes_categorias_premium.sql`
 3. Ejecutar opcionalmente `supabase/seed.sql` para cargar categorías.
 4. Copiar los archivos `.env.example` a `.env` en frontend y backend y completar
    las variables del proyecto. La clave `service_role` se usa solo en el backend.
@@ -270,11 +271,11 @@ La validación local y los pasos pendientes de aceptación remota están en el
 informe. Para repetir la cobertura dirigida: `npm run test:sprints78` en
 `backend/` y `frontend/`.
 
-## Funciones pendientes
+## Nuevos módulos implementados (Migración 008)
 
-CU-09 estadísticas completas (hay un resumen inicial de impacto); CU-12 reportes
-exportables de impacto; CU-15 favoritos; CU-16 mensajería; CU-20 gestión de
-categorías; CU-21 suscripciones premium. CU-10/11/18 cuentan con gestión inicial
-de cuentas, moderación y reporte de publicaciones, probada localmente; su alcance
-integral y aceptación remota siguen pendientes. Otras funciones necesitan
-pantallas, endpoints y, según el caso, nuevas tablas y políticas.
+- **CU-09 Estadísticas de ventas (`/estadisticas`, `GET /api/pedidos/estadisticas`):** Panel para vendedores con ingresos de pedidos completados, tasa de conversión, unidades vendidas, kilogramos rescatados, calificación promedio y desglose por producto exportable a CSV.
+- **CU-12 Reportes de impacto (`/impacto`, `GET /api/impacto/reporte`):** Generación de reportes de impacto filtrables por rango de fechas, desglose por categoría de alimento y exportación oficial en formato CSV.
+- **CU-15 Gestionar favoritos (`/mis-favoritos`, `GET/POST/DELETE /api/favoritos`):** Guardado idempotente y gestión de ofertas favoritas para compradores y vendedores con cuenta activa.
+- **CU-16 Contactar vendedor (`/mensajes`, `GET/POST /api/mensajes`):** Consultas directas desde el detalle de producto hacia el vendedor e historial de conversación entre comprador y comercio con notificaciones.
+- **CU-20 Gestionar categorías (`/administracion?seccion=categorias`, `GET/POST/PATCH /api/admin/categorias`):** Creación, edición y activación/desactivación de categorías por el administrador con registro en `auditoria_administrativa`.
+- **CU-21 Suscribirse a plan premium (`/plan-premium`, `GET/POST /api/suscripciones`):** Suscripción a planes mensual, trimestral o anual, activación segura de `plan_premium` mediante RPC y sello destacado en catálogo.

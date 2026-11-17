@@ -45,6 +45,7 @@ beforeAll(async () => {
   await db.exec(readFileSync(new URL("../../../supabase/migrations/005_profile_contact.sql", import.meta.url), "utf8"));
   await db.exec(readFileSync(new URL("../../../supabase/migrations/006_impact_admin_governance.sql", import.meta.url), "utf8"));
   await db.exec(readFileSync(new URL("../../../supabase/migrations/007_pickup_payment_expiry.sql", import.meta.url), "utf8"));
+  await db.exec(readFileSync(new URL("../../../supabase/migrations/008_favoritos_mensajes_categorias_premium.sql", import.meta.url), "utf8"));
   await db.query("update public.perfiles set rol='administrador' where id=$1", [admin]);
   await db.exec("grant select,update on public.perfiles to authenticated; grant select on public.pedidos,public.detalle_pedidos,public.productos to authenticated;");
 }, 30000);
@@ -393,5 +394,105 @@ describe("migraciones ejecutadas en PostgreSQL", () => {
       [`El pedido N.° ${pedido2.id} se canceló%`]
     )).rows;
     expect(notifs.map((n) => n.usuario_id).sort()).toEqual([comprador.id, producto.vendedor_id].sort());
+  });
+
+  it("008 / CU-15: agrega y elimina favoritos de forma idempotente y rechaza productos retirados", async () => {
+    const fav1 = (await db.query("select * from public.agregar_favorito($1, $2)", [buyer, productoId])).rows[0];
+    const fav2 = (await db.query("select * from public.agregar_favorito($1, $2)", [buyer, productoId])).rows[0];
+    expect(fav1.id).toBe(fav2.id);
+    expect(fav1.producto_id).toBe(productoId);
+
+    const eliminado = (await db.query("select public.eliminar_favorito($1, $2) as ok", [buyer, productoId])).rows[0].ok;
+    expect(eliminado).toBe(true);
+    const eliminadoOtraVez = (await db.query("select public.eliminar_favorito($1, $2) as ok", [buyer, productoId])).rows[0].ok;
+    expect(eliminadoOtraVez).toBe(false);
+
+    await db.query("update public.productos set estado_publicacion='retirado' where id=$1", [productoId]);
+    await expect(db.query("select * from public.agregar_favorito($1, $2)", [buyer, productoId]))
+      .rejects.toThrow(/disponible|favoritos/i);
+  });
+
+  it("008 / CU-16: registra mensajes entre comprador y vendedor y genera notificaciones", async () => {
+    const msgComprador = (await db.query(
+      "select * from public.enviar_mensaje_contacto($1, $2, '¿Tienen pan integral disponible hoy?')",
+      [buyer, productoId]
+    )).rows[0];
+    expect(msgComprador.comprador_id).toBe(buyer);
+    expect(msgComprador.vendedor_id).toBe(seller);
+    expect(msgComprador.remitente_id).toBe(buyer);
+
+    const msgVendedor = (await db.query(
+      "select * from public.enviar_mensaje_contacto($1, $2, 'Sí, tenemos 3 unidades frescas.', $3)",
+      [seller, productoId, buyer]
+    )).rows[0];
+    expect(msgVendedor.comprador_id).toBe(buyer);
+    expect(msgVendedor.vendedor_id).toBe(seller);
+    expect(msgVendedor.remitente_id).toBe(seller);
+
+    const avisos = (await db.query("select usuario_id, enlace_destino from public.notificaciones where enlace_destino='/mensajes'")).rows;
+    expect(avisos).toHaveLength(2);
+  });
+
+  it("008 / CU-20: permite al administrador crear, editar y desactivar categorías con auditoría", async () => {
+    await db.exec("savepoint sp_cat_no_admin;");
+    await expect(db.query("select public.admin_crear_categoria($1, 'Lácteos', 'Quesos y yogures')", [buyer]))
+      .rejects.toThrow(/administrador/i);
+    await db.exec("rollback to savepoint sp_cat_no_admin;");
+
+    const creada = (await db.query(
+      "select public.admin_crear_categoria($1, 'Lácteos Artesanales', 'Quesos y derivados') as cat",
+      [admin]
+    )).rows[0].cat;
+    expect(creada.nombre).toBe("Lácteos Artesanales");
+    expect(creada.activa).toBe(true);
+
+    const desactivada = (await db.query(
+      "select public.admin_actualizar_categoria($1, $2, 'Lácteos de Tacna', 'Actualizada', false) as cat",
+      [admin, creada.id]
+    )).rows[0].cat;
+    expect(desactivada.nombre).toBe("Lácteos de Tacna");
+    expect(desactivada.activa).toBe(false);
+
+    const eventos = (await db.query(
+      "select accion, objeto_tipo, objeto_id from public.auditoria_administrativa where objeto_tipo='categoria' order by id"
+    )).rows;
+    expect(eventos.map((e) => e.accion)).toEqual(["crear_categoria", "desactivar_categoria"]);
+  });
+
+  it("008 / CU-21: suscribe y cancela plan premium actualizando el perfil de forma segura", async () => {
+    const res = (await db.query(
+      "select public.suscribir_plan_premium($1, 'mensual', 'yape') as data",
+      [seller]
+    )).rows[0].data;
+    expect(res.plan_premium).toBe(true);
+    expect(res.suscripcion.plan).toBe("mensual");
+    expect(Number(res.suscripcion.precio)).toBe(19.9);
+    expect(res.suscripcion.estado).toBe("activa");
+
+    const perfilActivo = (await db.query("select plan_premium from public.perfiles where id=$1", [seller])).rows[0];
+    expect(perfilActivo.plan_premium).toBe(true);
+
+    const cancelado = (await db.query("select public.cancelar_suscripcion_premium($1) as data", [seller])).rows[0].data;
+    expect(cancelado.plan_premium).toBe(false);
+    expect(cancelado.suscripcion.estado).toBe("cancelada");
+  });
+
+  it("008 / CU-09 y CU-12: calcula estadísticas de ventas por vendedor y reporte de impacto por categoría", async () => {
+    const pedido = await buy(productoId, 2, key);
+    await db.query("update public.pedidos set estado='completado', fecha_finalizacion=now() where id=$1", [pedido.id]);
+    await db.query("insert into public.calificaciones(pedido_id, puntaje, comentario) values($1, 5, 'Excelente')", [pedido.id]);
+
+    const stats = (await db.query("select public.estadisticas_ventas_vendedor($1) as stats", [seller])).rows[0].stats;
+    expect(Number(stats.pedidos_completados)).toBe(1);
+    expect(Number(stats.unidades_vendidas)).toBe(2);
+    expect(Number(stats.ingresos_totales)).toBe(10);
+    expect(Number(stats.kilogramos_rescatados)).toBe(1);
+    expect(Number(stats.calificacion_promedio)).toBe(5);
+    expect(stats.productos).toHaveLength(1);
+
+    const reporte = (await db.query("select public.reporte_impacto() as rep")).rows[0].rep;
+    expect(Number(reporte.pedidos_completados)).toBe(1);
+    expect(Array.isArray(reporte.por_categoria)).toBe(true);
+    expect(reporte.por_categoria[0].categoria).toBe("Panadería");
   });
 });

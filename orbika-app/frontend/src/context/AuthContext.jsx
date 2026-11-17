@@ -108,8 +108,13 @@ export function AuthProvider({ children }) {
     return data;
   }
 
+  function actualizarEstadoPremium(planPremium) {
+    setPerfil((actual) => actual ? { ...actual, plan_premium: Boolean(planPremium) } : actual);
+  }
+
   const value = {
     guardarPerfil,
+    actualizarEstadoPremium,
     session,
     usuario: session?.user ?? null,
     perfil,

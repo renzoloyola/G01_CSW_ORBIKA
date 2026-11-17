@@ -126,3 +126,75 @@ export async function listarAuditoria(actor, limite = 100, db = supabaseAdmin) {
   if (error) throw errorBase(error, "No se pudo cargar el registro de auditoría.");
   return data || [];
 }
+
+function idCategoria(value) {
+  const id = Number(value);
+  if (!Number.isSafeInteger(id) || id <= 0) {
+    throw new AppError(400, "VALIDATION_ERROR", "El identificador de la categoría no es válido.");
+  }
+  return id;
+}
+
+export async function listarCategoriasAdmin(actor, db = supabaseAdmin) {
+  exigirAdmin(actor);
+  const { data, error } = await db.from("categorias")
+    .select("id, nombre, descripcion, activa, creado_en")
+    .order("id", { ascending: true });
+  if (error) throw errorBase(error, "No se pudieron cargar las categorías.");
+  return data || [];
+}
+
+export async function crearCategoriaAdmin(actor, input, db = supabaseAdmin) {
+  exigirAdmin(actor);
+  if (!input || Array.isArray(input) || typeof input !== "object") {
+    throw new AppError(400, "VALIDATION_ERROR", "Indica el nombre de la categoría.");
+  }
+  if (typeof input.nombre !== "string") {
+    throw new AppError(400, "VALIDATION_ERROR", "El nombre de la categoría debe ser texto.");
+  }
+  if (input.descripcion != null && typeof input.descripcion !== "string") {
+    throw new AppError(400, "VALIDATION_ERROR", "La descripción de la categoría debe ser texto.");
+  }
+  const nombre = texto(input.nombre, "nombre", { requerido: true, max: 80 });
+  const descripcion = texto(input.descripcion, "descripción", { requerido: false, max: 300 });
+
+  const { data, error } = await db.rpc("admin_crear_categoria", {
+    p_admin_id: actor.id,
+    p_nombre: nombre,
+    p_descripcion: descripcion,
+  });
+  if (error) throw errorBase(error, "No se pudo crear la categoría.");
+  return data;
+}
+
+export async function actualizarCategoriaAdmin(actor, categoriaId, input, db = supabaseAdmin) {
+  exigirAdmin(actor);
+  const id = idCategoria(categoriaId);
+  if (!input || Array.isArray(input) || typeof input !== "object" || !Object.keys(input).length) {
+    throw new AppError(400, "VALIDATION_ERROR", "Indica los cambios para la categoría.");
+  }
+  if (input.nombre != null && typeof input.nombre !== "string") {
+    throw new AppError(400, "VALIDATION_ERROR", "El nombre de la categoría debe ser texto.");
+  }
+  if (input.descripcion != null && typeof input.descripcion !== "string") {
+    throw new AppError(400, "VALIDATION_ERROR", "La descripción de la categoría debe ser texto.");
+  }
+  if (input.activa != null && typeof input.activa !== "boolean") {
+    throw new AppError(400, "VALIDATION_ERROR", "El estado de la categoría debe ser booleano.");
+  }
+  const nombre = input.nombre != null ? texto(input.nombre, "nombre", { requerido: true, max: 80 }) : null;
+  const descripcion = input.descripcion != null
+    ? (texto(input.descripcion, "descripción", { requerido: false, max: 300 }) ?? "")
+    : null;
+  const activa = typeof input.activa === "boolean" ? input.activa : null;
+
+  const { data, error } = await db.rpc("admin_actualizar_categoria", {
+    p_admin_id: actor.id,
+    p_categoria_id: id,
+    p_nombre: nombre,
+    p_descripcion: descripcion,
+    p_activa: activa,
+  });
+  if (error) throw errorBase(error, "No se pudo actualizar la categoría.");
+  return data;
+}

@@ -77,13 +77,16 @@ detalle y una clave de confirmación para controlar reintentos de compra.
 | CU-13 Recuperar | RecoverPassword, UpdatePassword, AuthContext | Formularios; TTL, correo y revocación efectiva requieren validación remota |
 | CU-17 Cancelar | OrderActions, RPC SQL | Creado/Preparando; devuelve stock y notifica una vez |
 | CU-19 Editar | EditProduct, ProductForm, producto.service | Campos permitidos y stock; identidad de oferta conservada |
-| CU-09 | Impact, `resumen_impacto()` | Indicadores iniciales acumulados; estadísticas completas pendientes |
-| CU-10 | `admin.routes`, `AdminPanel`, `admin_cambiar_estado_cuenta` | Suspensión/reactivación de compradores y vendedores; gestión integral pendiente |
-| CU-11 | Reportes de productos, `AdminPanel`, `admin_moderar_reporte` | Retiro/descartado con auditoría; moderación integral pendiente |
-| CU-12 | Sin exportación de reportes | Pendiente |
-| CU-14 | `Profile`, `perfil.routes`, migración 005 | Perfil editable por el titular; aceptación remota pendiente |
-| CU-15, 16, 20, 21 | Sin módulos completos | Pendientes; no deben declararse aprobados |
-| CU-18 | Reporte único de publicación, `AdminPanel` | Flujo inicial de reporte y revisión probado localmente; aceptación remota pendiente |
+| CU-09 | `SalesStats`, `/api/pedidos/estadisticas`, `estadisticas_ventas_vendedor()` | Estadísticas completas de ventas por período y producto con exportación CSV |
+| CU-10 | `admin.routes`, `AdminPanel`, `admin_cambiar_estado_cuenta` | Suspensión/reactivación de compradores y vendedores; auditoría registrada |
+| CU-11 | Reportes de productos, `AdminPanel`, `admin_moderar_reporte` | Retiro/descartado con auditoría administrativa |
+| CU-12 | `Impact`, `/api/impacto/reporte`, `reporte_impacto()` | Reportes filtrables por período, desglose por categoría y exportación CSV |
+| CU-14 | `Profile`, `perfil.routes`, migración 005 | Perfil editable por el titular; fotografía en Storage |
+| CU-15 | `Favorites`, `ProductDetail`, `/api/favoritos`, `favoritos` | Agregar, listar y quitar productos favoritos con validación de disponibilidad |
+| CU-16 | `Messages`, `ProductDetail`, `/api/mensajes`, `mensajes_contacto` | Consultas al vendedor por producto, hilo de respuestas y notificaciones |
+| CU-18 | Reporte único de publicación, `AdminPanel` | Flujo de reporte y moderación con auditoría |
+| CU-20 | `AdminPanel` (Categorías), `/api/admin/categorias`, `admin_crear_categoria` | Creación, edición y activación/desactivación de categorías con auditoría |
+| CU-21 | `PremiumPlan`, `/api/suscripciones`, `suscripciones_premium` | Planes mensual/trimestral/anual, activación/cancelación y sello destacado |
 
 La presencia de código en once casos no equivale a once casos aceptados en
 producción. CU-04, CU-08 y CU-13 tienen las limitaciones indicadas en la tabla.

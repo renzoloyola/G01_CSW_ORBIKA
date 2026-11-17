@@ -83,6 +83,12 @@ export default function ProductCard({ producto }) {
               {stockInfo.texto}
             </span>
           )}
+
+          {producto.perfiles?.plan_premium && (
+            <span className="bg-forest text-amber text-[10px] font-bold px-2 py-0.5 rounded-md shadow-xs">
+              ★ Destacado
+            </span>
+          )}
         </div>
       </div>
 

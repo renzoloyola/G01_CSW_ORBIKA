@@ -36,7 +36,7 @@ export async function buscarProductos(filtros = {}, db = supabaseAdmin, hoy = fe
     throw new AppError(400, "VALIDATION_ERROR", "Categoría o precio máximo inválidos.");
   }
   let query = db.from("productos_con_descuento")
-    .select("*, categorias(nombre), perfiles!productos_vendedor_id_fkey(nombre_negocio)")
+    .select("*, categorias(nombre), perfiles!productos_vendedor_id_fkey(nombre_negocio, plan_premium)")
     .in("estado", ["disponible", "proximo_a_vencer"])
     .gt("stock", 0)
     .gt("fecha_vencimiento", hoy);
@@ -56,7 +56,11 @@ export async function buscarProductos(filtros = {}, db = supabaseAdmin, hoy = fe
   const orden = ordenamientos[filtros.orden] || ordenamientos.recientes;
   const { data, error } = await query.order(orden.column, { ascending: orden.ascending });
   if (error) throw new AppError(500, "PRODUCT_QUERY_FAILED", "No se pudo cargar el catálogo.");
-  return data || [];
+  const productos = data || [];
+  if (!filtros.orden || filtros.orden === "recientes") {
+    return [...productos].sort((a, b) => Number(Boolean(b.perfiles?.plan_premium)) - Number(Boolean(a.perfiles?.plan_premium)));
+  }
+  return productos;
 }
 
 export async function obtenerReputacionVendedor(vendedorId, db = supabaseAdmin) {
@@ -89,7 +93,7 @@ export async function obtenerReputacionVendedor(vendedorId, db = supabaseAdmin) 
 
 export async function obtenerProducto(id, db = supabaseAdmin) {
   const { data, error } = await db.from("productos_con_descuento")
-    .select("*, categorias(nombre), perfiles!productos_vendedor_id_fkey(nombre, nombre_negocio, ubicacion)")
+    .select("*, categorias(nombre), perfiles!productos_vendedor_id_fkey(nombre, nombre_negocio, ubicacion, telefono, plan_premium)")
     .eq("id", idValido(id, "Producto")).single();
   if (error && error.code !== "PGRST116") throw new AppError(502, "PRODUCT_QUERY_FAILED", "No se pudo cargar el producto. Reintenta en unos momentos.");
   if (error || !data) throw new AppError(404, "PRODUCT_NOT_FOUND", "Producto no encontrado.");

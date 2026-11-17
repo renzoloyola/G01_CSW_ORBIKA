@@ -51,6 +51,46 @@ export function createMarketplace({ client, loadCategories, demo = false }) {
       });
       return data.url;
     },
+    async listarFavoritos() {
+      if (demo) return [];
+      return (await client.get("/favoritos")).data;
+    },
+    async agregarFavorito(productoId) {
+      requireLive();
+      return (await client.post("/favoritos", { productoId })).data;
+    },
+    async eliminarFavorito(productoId) {
+      requireLive();
+      return (await client.delete(`/favoritos/${productoId}`)).data;
+    },
+    async listarMensajes(filtros = {}) {
+      if (demo) return [];
+      return (await client.get("/mensajes", { params: filtros })).data;
+    },
+    async enviarMensaje(datos) {
+      requireLive();
+      return (await client.post("/mensajes", datos)).data;
+    },
+    async obtenerSuscripcion() {
+      if (demo) return { plan_premium: false, suscripcion_activa: null, historial: [], planes: [] };
+      return (await client.get("/suscripciones")).data;
+    },
+    async suscribirPremium(datos) {
+      requireLive();
+      return (await client.post("/suscripciones", datos)).data;
+    },
+    async cancelarSuscripcion() {
+      requireLive();
+      return (await client.post("/suscripciones/cancelar")).data;
+    },
+    async obtenerEstadisticasVentas(filtros = {}) {
+      if (demo) return null;
+      return (await client.get("/pedidos/estadisticas", { params: filtros })).data;
+    },
+    async obtenerReporteImpacto(filtros = {}) {
+      if (demo) return null;
+      return (await client.get("/impacto/reporte", { params: filtros })).data;
+    },
   };
 }
 

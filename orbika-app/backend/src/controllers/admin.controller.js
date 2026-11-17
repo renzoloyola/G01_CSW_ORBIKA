@@ -29,3 +29,21 @@ export async function auditoria(req, res, next) {
     res.json(await adminService.listarAuditoria(req.perfil, req.query.limite));
   } catch (error) { next(error); }
 }
+
+export async function categorias(req, res, next) {
+  try {
+    res.json(await adminService.listarCategoriasAdmin(req.perfil));
+  } catch (error) { next(error); }
+}
+
+export async function crearCategoria(req, res, next) {
+  try {
+    res.status(201).json(await adminService.crearCategoriaAdmin(req.perfil, req.body));
+  } catch (error) { next(error); }
+}
+
+export async function actualizarCategoria(req, res, next) {
+  try {
+    res.json(await adminService.actualizarCategoriaAdmin(req.perfil, req.params.id, req.body));
+  } catch (error) { next(error); }
+}

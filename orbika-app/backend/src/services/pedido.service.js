@@ -187,3 +187,48 @@ export async function calificarPedido(pedidoId, actor, puntaje, comentario, db =
   return data;
 }
 
+function parsearFechaEstadistica(valor, finDeDia = false) {
+  if (valor == null || valor === "") return null;
+  if (typeof valor !== "string") {
+    throw new AppError(400, "VALIDATION_ERROR", "El filtro de fecha no es válido.");
+  }
+  const limpio = valor.trim();
+  const iso = /^\d{4}-\d{2}-\d{2}$/.test(limpio)
+    ? `${limpio}T${finDeDia ? "23:59:59.999" : "00:00:00.000"}-05:00`
+    : limpio;
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) {
+    throw new AppError(400, "VALIDATION_ERROR", "El filtro de fecha no es válido.");
+  }
+  return new Date(ms).toISOString();
+}
+
+export async function obtenerEstadisticasVentas(actor, filtros = {}, db = supabaseAdmin) {
+  exigirRol(actor, "vendedor");
+  const desde = parsearFechaEstadistica(filtros.desde, false);
+  const hasta = parsearFechaEstadistica(filtros.hasta, true);
+  if (desde && hasta && Date.parse(desde) > Date.parse(hasta)) {
+    throw new AppError(400, "VALIDATION_ERROR", "La fecha inicial no puede ser mayor que la fecha final.");
+  }
+
+  await procesarVencimientos(db);
+  const { data, error } = await db.rpc("estadisticas_ventas_vendedor", {
+    p_vendedor_id: actor.id,
+    p_desde: desde,
+    p_hasta: hasta,
+  });
+  if (error || !data || typeof data !== "object") {
+    console.error("[pedidos:estadisticas]", { code: error?.code });
+    throw new AppError(502, "SALES_STATS_FAILED", "No se pudieron cargar las estadísticas de ventas.");
+  }
+  const totales = Number(data.pedidos_totales || 0);
+  const completados = Number(data.pedidos_completados || 0);
+  const tasaConversion = totales > 0 ? Math.round((completados / totales) * 1000) / 10 : 0;
+
+  return {
+    ...data,
+    tasa_conversion_pct: tasaConversion,
+    rango: { desde, hasta },
+  };
+}
+

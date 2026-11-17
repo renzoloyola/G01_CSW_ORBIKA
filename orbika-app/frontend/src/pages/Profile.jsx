@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { DEMO_MODE, mensajeError } from "../services/marketplace";
 import { Button, StatePanel } from "../components/ui";
@@ -68,5 +69,27 @@ function ProfileForm({ perfil, guardar }) {
       {exito && <p role="status" className="text-forest">Tu perfil se actualizó correctamente.</p>}
       <Button type="submit" loading={ocupado} disabled={DEMO_MODE}>Guardar cambios</Button>
     </form>
+
+    {["comprador", "vendedor"].includes(perfil.rol) && (
+      <div className="mt-6 bg-paper-warm border border-sage/40 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-wider text-moss">
+            {perfil.plan_premium ? "★ Plan Premium Activo" : "Membresía Circular"}
+          </p>
+          <h2 className="font-serif text-lg font-bold text-forest-deep mt-0.5">
+            {perfil.plan_premium ? "Tu cuenta tiene beneficios Premium" : "Potencia tu cuenta con el Plan Premium"}
+          </h2>
+          <p className="text-xs text-ink-soft mt-1">
+            Accede a insignia destacada en catálogo y herramientas avanzadas de seguimiento.
+          </p>
+        </div>
+        <Link
+          to="/plan-premium"
+          className="px-4 py-2 rounded-xl bg-amber text-forest-deep text-xs font-bold hover:bg-amber-deep hover:text-white transition-colors shrink-0 text-center"
+        >
+          {perfil.plan_premium ? "Gestionar mi plan" : "Ver planes Premium"}
+        </Link>
+      </div>
+    )}
   </section>;
 }

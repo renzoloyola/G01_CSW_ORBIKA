@@ -153,4 +153,68 @@ describe("API HTTP con autenticación y persistencia controladas", () => {
     expect(response.status).toBe(400);
     expect(response.body.code).toBe("INVALID_JSON");
   });
+
+  it("CU-15: gestiona favoritos mediante /api/favoritos con sesión activa", async () => {
+    expect((await request(app).post("/api/favoritos").send({ productoId: 1 })).status).toBe(401);
+    db.rpc.mockResolvedValueOnce({ data: { id: 1, usuario_id: "buyer", producto_id: 1 }, error: null });
+    const added = await request(app).post("/api/favoritos").set("Authorization", "Bearer buyer").send({ productoId: 1 });
+    expect(added.status).toBe(201);
+    expect(db.rpc).toHaveBeenCalledWith("agregar_favorito", { p_usuario_id: "buyer", p_producto_id: 1 });
+
+    db.rpc.mockResolvedValueOnce({ data: true, error: null });
+    const removed = await request(app).delete("/api/favoritos/1").set("Authorization", "Bearer buyer");
+    expect(removed.status).toBe(200);
+    expect(removed.body).toMatchObject({ ok: true, eliminado: true });
+  });
+
+  it("CU-16: envía mensaje al vendedor en /api/mensajes exigiendo cuenta activa", async () => {
+    expect((await request(app).post("/api/mensajes").set("Authorization", "Bearer suspended").send({ productoId: 1, mensaje: "Hola" })).status).toBe(403);
+    db.rpc.mockResolvedValueOnce({ data: { id: 5, producto_id: 1, mensaje: "Hola" }, error: null });
+    const sent = await request(app).post("/api/mensajes").set("Authorization", "Bearer buyer").send({ productoId: 1, mensaje: "Hola" });
+    expect(sent.status).toBe(201);
+    expect(db.rpc).toHaveBeenCalledWith("enviar_mensaje_contacto", {
+      p_remitente_id: "buyer", p_producto_id: 1, p_mensaje: "Hola", p_comprador_id: null,
+    });
+  });
+
+  it("CU-20: permite crear y actualizar categorías únicamente al administrador", async () => {
+    expect((await request(app).post("/api/admin/categorias").set("Authorization", "Bearer buyer").send({ nombre: "Nueva" })).status).toBe(403);
+    db.rpc.mockResolvedValueOnce({ data: { id: 8, nombre: "Nueva", activa: true }, error: null });
+    const created = await request(app).post("/api/admin/categorias").set("Authorization", "Bearer admin").send({ nombre: "Nueva" });
+    expect(created.status).toBe(201);
+    expect(db.rpc).toHaveBeenCalledWith("admin_crear_categoria", {
+      p_admin_id: "admin", p_nombre: "Nueva", p_descripcion: null,
+    });
+  });
+
+  it("CU-21: suscribe y cancela el plan premium en /api/suscripciones", async () => {
+    db.rpc.mockResolvedValueOnce({ data: { plan_premium: true, suscripcion: { id: 1, plan: "mensual", estado: "activa" } }, error: null });
+    const sub = await request(app).post("/api/suscripciones").set("Authorization", "Bearer seller").send({ plan: "mensual", metodoPago: "yape" });
+    expect(sub.status).toBe(201);
+    expect(sub.body.plan_premium).toBe(true);
+
+    db.rpc.mockResolvedValueOnce({ data: { plan_premium: false, suscripcion: null }, error: null });
+    const cancel = await request(app).post("/api/suscripciones/cancelar").set("Authorization", "Bearer seller");
+    expect(cancel.status).toBe(200);
+    expect(cancel.body.plan_premium).toBe(false);
+  });
+
+  it("CU-09 y CU-12: expone estadísticas de ventas para vendedor y reporte CSV de impacto", async () => {
+    expect((await request(app).get("/api/pedidos/estadisticas").set("Authorization", "Bearer buyer")).status).toBe(403);
+    db.rpc.mockImplementation(async (fn) => {
+      if (fn === "expirar_pedidos_vencidos") return { data: 0, error: null };
+      if (fn === "estadisticas_ventas_vendedor") return { data: { pedidos_totales: 2, pedidos_completados: 2, ingresos_totales: 20, productos: [] }, error: null };
+      if (fn === "reporte_impacto") return { data: { pedidos_completados: 2, unidades_revalorizadas: 4, kilogramos_estimados: 1.5, ahorro_estimado: 12, por_categoria: [] }, error: null };
+      return { data: null, error: null };
+    });
+
+    const stats = await request(app).get("/api/pedidos/estadisticas").set("Authorization", "Bearer seller");
+    expect(stats.status).toBe(200);
+    expect(stats.body.tasa_conversion_pct).toBe(100);
+
+    const csv = await request(app).get("/api/impacto/reporte?formato=csv");
+    expect(csv.status).toBe(200);
+    expect(csv.headers["content-type"]).toContain("text/csv");
+    expect(csv.text).toContain("Total plataforma");
+  });
 });

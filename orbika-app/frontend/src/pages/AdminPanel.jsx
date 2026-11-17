@@ -8,6 +8,7 @@ import { usePageTitle } from "../hooks/usePageTitle";
 const PESTANAS = [
   ["cuentas", "Cuentas"],
   ["reportes", "Reportes pendientes"],
+  ["categorias", "Categorías"],
   ["auditoria", "Auditoría"],
 ];
 const MOTIVOS = {
@@ -21,6 +22,10 @@ const ACCIONES = {
   reactivar_cuenta: "Cuenta reactivada",
   retirar_publicacion_reportada: "Publicación retirada",
   descartar_reporte_publicacion: "Reporte descartado",
+  crear_categoria: "Categoría creada",
+  actualizar_categoria: "Categoría actualizada",
+  activar_categoria: "Categoría activada",
+  desactivar_categoria: "Categoría desactivada",
 };
 const fecha = (value) => value ? new Intl.DateTimeFormat("es-PE", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value)) : "—";
 
@@ -38,6 +43,10 @@ export default function AdminPanel() {
   const [reporteObjetivo, setReporteObjetivo] = useState(null);
   const [accionReporte, setAccionReporte] = useState("");
   const [resolucion, setResolucion] = useState("");
+  const [modalCategoriaAbierto, setModalCategoriaAbierto] = useState(false);
+  const [categoriaEditando, setCategoriaEditando] = useState(null);
+  const [nombreCategoria, setNombreCategoria] = useState("");
+  const [descripcionCategoria, setDescripcionCategoria] = useState("");
   const [ocupado, setOcupado] = useState(false);
   const { toast } = useToast();
   usePageTitle("Administración");
@@ -50,7 +59,9 @@ export default function AdminPanel() {
       ? api.get("/admin/cuentas", { params: { pagina, limite: 100 } })
       : pestana === "reportes"
         ? api.get("/admin/reportes")
-        : api.get("/admin/auditoria", { params: { limite: 100 } });
+        : pestana === "categorias"
+          ? api.get("/admin/categorias")
+          : api.get("/admin/auditoria", { params: { limite: 100 } });
     solicitud.then(({ data }) => { if (vigente) setDatos(data); })
       .catch((err) => { if (vigente) setError(err.response?.data?.error || "No se pudo cargar esta sección."); })
       .finally(() => { if (vigente) setCargando(false); });
@@ -100,6 +111,58 @@ export default function AdminPanel() {
       setRecarga((n) => n + 1);
     } catch (err) {
       toast.error(err.response?.data?.error || "No se pudo resolver el reporte.");
+    } finally { setOcupado(false); }
+  }
+
+  function abrirModalNuevaCategoria() {
+    setCategoriaEditando(null);
+    setNombreCategoria("");
+    setDescripcionCategoria("");
+    setModalCategoriaAbierto(true);
+  }
+
+  function abrirModalEditarCategoria(cat) {
+    setCategoriaEditando(cat);
+    setNombreCategoria(cat.nombre || "");
+    setDescripcionCategoria(cat.descripcion || "");
+    setModalCategoriaAbierto(true);
+  }
+
+  async function guardarCategoria(event) {
+    event.preventDefault();
+    if (!nombreCategoria.trim() || ocupado) return;
+    setOcupado(true);
+    try {
+      if (categoriaEditando) {
+        await api.patch(`/admin/categorias/${categoriaEditando.id}`, {
+          nombre: nombreCategoria.trim(),
+          descripcion: descripcionCategoria.trim(),
+        });
+        toast.success("Categoría actualizada.");
+      } else {
+        await api.post("/admin/categorias", {
+          nombre: nombreCategoria.trim(),
+          descripcion: descripcionCategoria.trim() || undefined,
+        });
+        toast.success("Categoría creada.");
+      }
+      setModalCategoriaAbierto(false);
+      setCategoriaEditando(null);
+      setRecarga((n) => n + 1);
+    } catch (err) {
+      toast.error(err.response?.data?.error || "No se pudo guardar la categoría.");
+    } finally { setOcupado(false); }
+  }
+
+  async function alternarEstadoCategoria(cat) {
+    if (ocupado) return;
+    setOcupado(true);
+    try {
+      await api.patch(`/admin/categorias/${cat.id}`, { activa: !cat.activa });
+      toast.success(!cat.activa ? "Categoría activada." : "Categoría desactivada.");
+      setRecarga((n) => n + 1);
+    } catch (err) {
+      toast.error(err.response?.data?.error || "No se pudo actualizar la categoría.");
     } finally { setOcupado(false); }
   }
 
@@ -172,18 +235,65 @@ export default function AdminPanel() {
         </div>
       </article>)}</div>)}
 
+    {!cargando && !error && pestana === "categorias" && (
+      <div className="space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <p className="text-sm text-ink-soft">
+            Administra las categorías del catálogo. Desactivar una categoría oculta temporalmente sus ofertas sin borrar el historial.
+          </p>
+          <Button size="sm" onClick={abrirModalNuevaCategoria}>
+            Nueva categoría
+          </Button>
+        </div>
+
+        {datos.length === 0 ? (
+          <StatePanel type="empty" title="No hay categorías registradas" description="Crea la primera categoría para el catálogo." />
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {datos.map((cat) => (
+              <article key={cat.id} className="bg-card border border-sage/40 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <h2 className="font-serif text-lg font-semibold text-forest-deep truncate">{cat.nombre}</h2>
+                    <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${cat.activa ? "bg-moss/15 text-forest" : "bg-terra-pale text-terra"}`}>
+                      {cat.activa ? "Activa" : "Inactiva"}
+                    </span>
+                  </div>
+                  {cat.descripcion && <p className="text-sm text-ink-soft mt-1">{cat.descripcion}</p>}
+                </div>
+                <div className="flex flex-wrap gap-2 shrink-0">
+                  <Button size="sm" variant="secondary" disabled={ocupado} onClick={() => abrirModalEditarCategoria(cat)}>
+                    Editar
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant={cat.activa ? "danger" : "outline"}
+                    disabled={ocupado}
+                    onClick={() => alternarEstadoCategoria(cat)}
+                  >
+                    {cat.activa ? "Desactivar" : "Activar"}
+                  </Button>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </div>
+    )}
+
     {!cargando && !error && pestana === "auditoria" && (datos.length === 0
       ? <StatePanel type="empty" title="Aún no hay acciones registradas" description="Las acciones administrativas completadas aparecerán aquí." />
       : <div className="space-y-3">{datos.map((evento) => <article key={evento.id} className="bg-card border border-sage/40 rounded-2xl p-4">
         <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">
           <div>
             <h2 className="font-semibold text-forest-deep">{ACCIONES[evento.accion] || evento.accion}</h2>
-            <p className="text-sm text-ink-soft">{evento.objeto_tipo === "cuenta" ? "Cuenta" : "Publicación"} {evento.objeto_id} · {evento.resultado === "sin_cambios" ? "Sin cambios" : "Completado"}</p>
+            <p className="text-sm text-ink-soft">{evento.objeto_tipo === "cuenta" ? "Cuenta" : evento.objeto_tipo === "categoria" ? "Categoría" : "Publicación"} {evento.objeto_id} · {evento.resultado === "sin_cambios" ? "Sin cambios" : "Completado"}</p>
           </div>
           <time className="text-xs text-ink-soft">{fecha(evento.creado_en)}</time>
         </div>
         <p className="text-xs text-ink-soft mt-2 break-all">Administrador: {evento.actor_id}</p>
         {evento.detalle?.resolucion && <p className="text-sm text-ink-soft mt-2">Resolución: {evento.detalle.resolucion}</p>}
+        {evento.detalle?.nombre && <p className="text-sm text-ink-soft mt-2">Categoría: {evento.detalle.nombre}</p>}
       </article>)}</div>)}
 
     <ConfirmModal isOpen={Boolean(cuentaObjetivo)} onClose={() => { if (!ocupado) setCuentaObjetivo(null); }}
@@ -205,6 +315,55 @@ export default function AdminPanel() {
           <Button variant="secondary" disabled={ocupado} onClick={() => setReporteObjetivo(null)}>Cancelar</Button>
           <Button type="submit" variant={accionReporte === "retirar" ? "danger" : "primary"} loading={ocupado}>
             {accionReporte === "retirar" ? "Retirar y registrar" : "Descartar y registrar"}
+          </Button>
+        </div>
+      </form>
+    </Modal>
+
+    <Modal
+      isOpen={modalCategoriaAbierto}
+      onClose={() => { if (!ocupado) setModalCategoriaAbierto(false); }}
+      title={categoriaEditando ? "Editar categoría" : "Nueva categoría"}
+      description="Define el nombre y descripción para organizar el catálogo de alimentos."
+    >
+      <form onSubmit={guardarCategoria} className="space-y-4">
+        <div>
+          <label htmlFor="nombre-categoria" className="block text-sm font-semibold text-forest-deep mb-1">
+            Nombre de la categoría
+          </label>
+          <input
+            id="nombre-categoria"
+            type="text"
+            required
+            maxLength={80}
+            disabled={ocupado}
+            value={nombreCategoria}
+            onChange={(event) => setNombreCategoria(event.target.value)}
+            placeholder="Ej. Panadería y Pastelería"
+            className="w-full border border-sage rounded-xl px-3 py-2 bg-white"
+          />
+        </div>
+        <div>
+          <label htmlFor="descripcion-categoria" className="block text-sm font-semibold text-forest-deep mb-1">
+            Descripción (opcional)
+          </label>
+          <textarea
+            id="descripcion-categoria"
+            rows={3}
+            maxLength={300}
+            disabled={ocupado}
+            value={descripcionCategoria}
+            onChange={(event) => setDescripcionCategoria(event.target.value)}
+            placeholder="Describe los productos que comprende esta categoría."
+            className="w-full border border-sage rounded-xl px-3 py-2 bg-white"
+          />
+        </div>
+        <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
+          <Button variant="secondary" disabled={ocupado} onClick={() => setModalCategoriaAbierto(false)}>
+            Cancelar
+          </Button>
+          <Button type="submit" loading={ocupado}>
+            {categoriaEditando ? "Guardar cambios" : "Crear categoría"}
           </Button>
         </div>
       </form>

@@ -4,7 +4,7 @@ vi.mock("./supabaseClient", () => ({ supabase: {} }));
 import { createMarketplace } from "./marketplace";
 
 function service(demo = false) {
-  const client = { get: vi.fn(), post: vi.fn(), put: vi.fn() };
+  const client = { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() };
   return { client, market: createMarketplace({ client, demo, loadCategories: async () => [] }) };
 }
 describe("separación entre datos reales y demostración", () => {
@@ -38,11 +38,32 @@ describe("separación entre datos reales y demostración", () => {
     const { client, market } = service(true);
     expect((await market.listarProductos()).length).toBeGreaterThan(0);
     expect((await market.listarPedidos()).length).toBeGreaterThan(0);
-    for (const method of ["comprarProducto", "publicarProducto", "editarProducto", "subirFoto"]) {
+    for (const method of ["comprarProducto", "publicarProducto", "editarProducto", "subirFoto", "agregarFavorito", "eliminarFavorito", "enviarMensaje", "suscribirPremium", "cancelarSuscripcion"]) {
       await expect(market[method]({}, {})).rejects.toThrow("solo lectura");
     }
+    expect(await market.listarFavoritos()).toEqual([]);
+    expect(await market.listarMensajes()).toEqual([]);
+    expect(await market.obtenerSuscripcion()).toMatchObject({ plan_premium: false });
     expect(client.get).not.toHaveBeenCalled();
     expect(client.post).not.toHaveBeenCalled();
     expect(client.put).not.toHaveBeenCalled();
+  });
+
+  it("invoca las rutas reales de favoritos, mensajes, suscripciones y estadísticas en modo activo", async () => {
+    const { client, market } = service(false);
+    client.get.mockResolvedValue({ data: [{ id: 1 }] });
+    client.post.mockResolvedValue({ data: { ok: true } });
+    client.delete.mockResolvedValue({ data: { ok: true, eliminado: true } });
+
+    await expect(market.listarFavoritos()).resolves.toEqual([{ id: 1 }]);
+    await expect(market.agregarFavorito(5)).resolves.toEqual({ ok: true });
+    await expect(market.eliminarFavorito(5)).resolves.toEqual({ ok: true, eliminado: true });
+    await expect(market.listarMensajes({ productoId: 5 })).resolves.toEqual([{ id: 1 }]);
+    await expect(market.enviarMensaje({ productoId: 5, mensaje: "Consulta" })).resolves.toEqual({ ok: true });
+    await expect(market.obtenerSuscripcion()).resolves.toEqual([{ id: 1 }]);
+    await expect(market.suscribirPremium({ plan: "mensual", metodoPago: "yape" })).resolves.toEqual({ ok: true });
+    await expect(market.cancelarSuscripcion()).resolves.toEqual({ ok: true });
+    await expect(market.obtenerEstadisticasVentas({ desde: "2026-11-01" })).resolves.toEqual([{ id: 1 }]);
+    await expect(market.obtenerReporteImpacto({ desde: "2026-11-01" })).resolves.toEqual([{ id: 1 }]);
   });
 });
