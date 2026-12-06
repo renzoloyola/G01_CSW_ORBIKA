@@ -93,13 +93,25 @@ export async function obtenerReputacionVendedor(vendedorId, db = supabaseAdmin) 
 
 export async function obtenerProducto(id, db = supabaseAdmin) {
   const { data, error } = await db.from("productos_con_descuento")
-    .select("*, categorias(nombre), perfiles!productos_vendedor_id_fkey(nombre, nombre_negocio, ubicacion, telefono, plan_premium)")
+    .select("*, categorias(nombre), perfiles!productos_vendedor_id_fkey(nombre, nombre_negocio, ubicacion, telefono, plan_premium, ubicacion_latitud, ubicacion_longitud)")
     .eq("id", idValido(id, "Producto")).single();
   if (error && error.code !== "PGRST116") throw new AppError(502, "PRODUCT_QUERY_FAILED", "No se pudo cargar el producto. Reintenta en unos momentos.");
   if (error || !data) throw new AppError(404, "PRODUCT_NOT_FOUND", "Producto no encontrado.");
   if (data.estado_publicacion !== "publicado") throw new AppError(404, "PRODUCT_NOT_FOUND", "Producto no encontrado.");
   const reputacion = await obtenerReputacionVendedor(data.vendedor_id, db);
-  return reputacion ? { ...data, reputacion_vendedor: reputacion } : data;
+  const perfilVendedor = data.perfiles || {};
+  const ubicacionConfigurada = perfilVendedor.ubicacion_latitud != null
+    && perfilVendedor.ubicacion_longitud != null
+    && Number.isFinite(Number(perfilVendedor.ubicacion_latitud))
+    && Number.isFinite(Number(perfilVendedor.ubicacion_longitud));
+  const datosPublicosVendedor = { ...perfilVendedor };
+  delete datosPublicosVendedor.ubicacion_latitud;
+  delete datosPublicosVendedor.ubicacion_longitud;
+  const producto = {
+    ...data,
+    perfiles: { ...datosPublicosVendedor, ubicacion_coordenadas_configuradas: ubicacionConfigurada },
+  };
+  return reputacion ? { ...producto, reputacion_vendedor: reputacion } : producto;
 }
 
 export async function publicarProducto(actor, input, db = supabaseAdmin) {

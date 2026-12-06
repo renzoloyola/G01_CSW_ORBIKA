@@ -28,6 +28,23 @@ export function validarCompra(input) {
     requerido: modalidadEntrega === "coordinada",
     max: 300,
   });
+  let aceptaServiciosMapa = false;
+  let destinoLatitud = null;
+  let destinoLongitud = null;
+  if (modalidadEntrega === "coordinada") {
+    if (input?.aceptaServiciosMapa !== true) {
+      throw datoInvalido("Acepta el uso de servicios externos de mapas para calcular la ruta.");
+    }
+    destinoLatitud = input?.destinoLatitud;
+    destinoLongitud = input?.destinoLongitud;
+    if (typeof destinoLatitud !== "number" || !Number.isFinite(destinoLatitud)
+        || destinoLatitud < -90 || destinoLatitud > 90
+        || typeof destinoLongitud !== "number" || !Number.isFinite(destinoLongitud)
+        || destinoLongitud < -180 || destinoLongitud > 180) {
+      throw datoInvalido("Confirma un pin válido para la dirección de entrega.");
+    }
+    aceptaServiciosMapa = true;
+  }
   const incluyeMetodoPago = input?.metodoPago != null;
   const incluyeFechaRecojo = input?.fechaRecojo != null;
   if (incluyeMetodoPago !== incluyeFechaRecojo) {
@@ -58,6 +75,11 @@ export function validarCompra(input) {
     cantidad: enteroPositivo(input?.cantidad, "cantidad"),
     modalidadEntrega,
     referenciaEntrega,
+    ...(modalidadEntrega === "coordinada" ? {
+      aceptaServiciosMapa,
+      destinoLatitud,
+      destinoLongitud,
+    } : {}),
     ...(incluyeMetodoPago ? {
       metodoPago,
       fechaRecojo: new Date(fechaRecojoMs).toISOString(),

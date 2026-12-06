@@ -21,6 +21,8 @@ import {
   StatePanel,
   SkeletonDetail,
 } from "../components/ui";
+import LocationPicker from "../components/maps/LocationPicker";
+import { posicionValida } from "../components/maps/leafletMap";
 import { usePageTitle } from "../hooks/usePageTitle";
 
 const ETIQUETAS_ESTADO = {
@@ -45,6 +47,9 @@ export default function ProductDetail() {
   const [cantidad, setCantidad] = useState(1);
   const [modalidad, setModalidad] = useState("recojo");
   const [referencia, setReferencia] = useState("");
+  const [destino, setDestino] = useState(null);
+  const [resetPin, setResetPin] = useState(0);
+  const [aceptaServiciosMapa, setAceptaServiciosMapa] = useState(false);
   const [metodoPago, setMetodoPago] = useState("efectivo");
   const [fechaRecojo, setFechaRecojo] = useState(() =>
     fechaHoraLimaInput(new Date(Date.now() + 60 * 60 * 1000))
@@ -80,6 +85,8 @@ export default function ProductDetail() {
     setRequiereActualizar(false);
     setMensajeExito(null);
     setCompraIntento(null);
+    setDestino(null);
+    setAceptaServiciosMapa(false);
     setModalConfirmarAbierto(false);
     if (idCargado.current !== id) {
       setModalReporteAbierto(false);
@@ -99,6 +106,8 @@ export default function ProductDetail() {
         setProducto(data);
         setCantidad(1);
         setReferencia("");
+        setDestino(null);
+        setAceptaServiciosMapa(false);
         setMetodoPago("efectivo");
         setFechaRecojo(fechaHoraLimaInput(new Date(Date.now() + 60 * 60 * 1000)));
         setErrorCompra("");
@@ -142,11 +151,34 @@ export default function ProductDetail() {
       setErrorCompra("Elige una hora de recojo dentro de las próximas 6 horas.");
       return;
     }
+    if (modalidad === "coordinada") {
+      if (!producto?.perfiles?.ubicacion_coordenadas_configuradas) {
+        setErrorCompra("El negocio aún no ha confirmado su ubicación. Elige recojo o contacta al vendedor.");
+        return;
+      }
+      if (!referencia.trim()) {
+        setErrorCompra("Completa una referencia para que el vendedor identifique la entrega.");
+        return;
+      }
+      if (!posicionValida(destino)) {
+        setErrorCompra("Busca y confirma el pin de la dirección de entrega.");
+        return;
+      }
+      if (!aceptaServiciosMapa) {
+        setErrorCompra("Debes aceptar el cálculo de ruta con servicios externos de mapas.");
+        return;
+      }
+    }
     setErrorCompra("");
     const datos = {
       productoId: Number(id), cantidad: Number(cantidad), modalidadEntrega: modalidad,
       referenciaEntrega: referencia, metodoPago,
       fechaRecojo: fechaRecojoISO,
+      ...(modalidad === "coordinada" ? {
+        destinoLatitud: destino.lat,
+        destinoLongitud: destino.lng,
+        aceptaServiciosMapa,
+      } : {}),
     };
     const firma = JSON.stringify(datos);
     if (compraIntento?.firma !== firma) {
@@ -172,9 +204,10 @@ export default function ProductDetail() {
         return;
       }
       if (!modalidadesDisponibles(actual).includes(datos.modalidadEntrega)
-        || (datos.modalidadEntrega === "coordinada" && !datos.referenciaEntrega.trim())) {
+        || (datos.modalidadEntrega === "coordinada" && (!datos.referenciaEntrega.trim()
+          || !actual.perfiles?.ubicacion_coordenadas_configuradas))) {
         setCompraIntento(null);
-        setErrorCompra("Revisa la modalidad y completa la referencia de entrega.");
+        setErrorCompra("Revisa la modalidad y confirma que el negocio tenga una ubicación configurada.");
         return;
       }
       setModalConfirmarAbierto(true);
@@ -663,7 +696,11 @@ export default function ProductDetail() {
                 <select
                   id="modalidad-select"
                   value={modalidad}
-                  onChange={(e) => setModalidad(e.target.value)}
+                  onChange={(e) => {
+                    setModalidad(e.target.value);
+                    setDestino(null);
+                    setAceptaServiciosMapa(false);
+                  }}
                   disabled={!puedeComprar}
                   className="w-full h-10 border border-gray-300 bg-white rounded-xl px-3 text-sm focus:outline-none focus:ring-2 focus:ring-moss/40"
                 >
@@ -722,18 +759,61 @@ export default function ProductDetail() {
 
             {/* Referencia opcional para entrega coordinada */}
             {modalidad === "coordinada" && (
-              <div>
-                <label className="block text-xs font-semibold text-ink-soft uppercase mb-1">
-                  Referencia o dirección para entrega coordinada
+              <div className="space-y-3">
+                <div>
+                  <label htmlFor="referencia-entrega" className="block text-xs font-semibold text-ink-soft uppercase mb-1">
+                    Referencia de entrega
+                  </label>
+                  <input
+                    id="referencia-entrega"
+                    type="text"
+                    required
+                    maxLength={300}
+                    placeholder="Ej. Calle San Martín 450, cerca al mercado central"
+                    value={referencia}
+                    disabled={enviando || verificando}
+                    onChange={(event) => {
+                      setReferencia(event.target.value);
+                      setDestino(null);
+                      setResetPin((actual) => actual + 1);
+                    }}
+                    className="w-full border border-gray-300 bg-white rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-moss/40"
+                  />
+                </div>
+                {!producto.perfiles?.ubicacion_coordenadas_configuradas ? (
+                  <p className="rounded-xl border border-amber/40 bg-amber/10 p-3 text-xs text-amber-deep">
+                    El negocio todavía no ha fijado su punto de entrega. Puedes usar recojo o avisar al vendedor.
+                  </p>
+                ) : (
+                  <LocationPicker
+                    selectedPosition={destino}
+                    initialQuery={referencia}
+                    resetKey={resetPin}
+                    disabled={enviando || verificando}
+                    onConfirm={(pin) => {
+                      setDestino(pin);
+                      if (pin.nombre) setReferencia(pin.nombre.slice(0, 300));
+                      setErrorCompra("");
+                    }}
+                  />
+                )}
+                <label className="flex items-start gap-2 rounded-xl border border-sage/40 bg-paper-warm/60 p-3 text-xs leading-relaxed text-ink-soft">
+                  <input
+                    type="checkbox"
+                    checked={aceptaServiciosMapa}
+                    disabled={enviando || verificando}
+                    onChange={(event) => setAceptaServiciosMapa(event.target.checked)}
+                    className="mt-0.5 accent-forest"
+                  />
+                  <span>
+                    Acepto que las coordenadas del comercio y de entrega se envíen a OSRM para calcular y mostrar una ruta estimada.
+                    No se comparte mi nombre ni se rastrea al repartidor en vivo.
+                  </span>
                 </label>
-                <input
-                  type="text"
-                  placeholder="Ej. Calle San Martín 450, cerca al mercado central"
-                  value={referencia}
-                  disabled={enviando || verificando}
-                  onChange={(e) => setReferencia(e.target.value)}
-                  className="w-full border border-gray-300 bg-white rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-moss/40"
-                />
+                <p className="text-[10px] leading-relaxed text-ink-soft">
+                  El buscador Nominatim solo recibe una dirección si marcas su consentimiento y pulsas “Buscar”.
+                  La ruta es aproximada y puede no reflejar tráfico ni la hora real de llegada.
+                </p>
               </div>
             )}
 

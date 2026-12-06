@@ -26,6 +26,7 @@ contienen afirmaciones de alcance que deben sustituirse en una próxima entrega.
    - `supabase/migrations/006_impact_admin_governance.sql`
    - `supabase/migrations/007_pickup_payment_expiry.sql`
    - `supabase/migrations/008_favoritos_mensajes_categorias_premium.sql`
+   - `supabase/migrations/009_delivery_coordinates.sql`
 3. Ejecutar opcionalmente `supabase/seed.sql` para cargar categorías.
 4. Copiar los archivos `.env.example` a `.env` en frontend y backend y completar
    las variables del proyecto. La clave `service_role` se usa solo en el backend.
@@ -47,11 +48,14 @@ npm run dev
 ```
 
 API: `http://localhost:4000/api`; frontend: `http://localhost:5173`.
+Si PowerShell bloquea `npm.ps1` por la política de ejecución, usa `npm.cmd`
+en esos comandos (por ejemplo, `npm.cmd install` y `npm.cmd run dev`); no es
+necesario cambiar la política del equipo.
 
-Si la base ya tiene 001 y 002, aplicar 003–007 en orden. Si ya tiene 003, aplicar
-004–007; si ya tiene 004, aplicar 005–007; si ya tiene 005, aplicar 006 y 007;
-si ya tiene 006, aplicar solo 007. La migración 003 cambia la relación producto/pedido y la firma de la RPC
-de compra. Debe coordinarse con la actualización del backend y frontend.
+Si la base ya tiene migraciones aplicadas, comprobar cuáles están pendientes y
+ejecutar solo las siguientes en orden; nunca repetir una migración ya aplicada.
+La migración 003 cambia la relación producto/pedido y la firma de la RPC de
+compra. Debe coordinarse con la actualización del backend y frontend.
 En una base con datos importantes, obtener una copia de seguridad y comprobar
 primero la migración en un entorno de pruebas. La migración es transaccional:
 si encuentra más de un detalle para un pedido, la restricción de unicidad aborta
@@ -72,6 +76,21 @@ y vencimiento a seis horas para los pedidos nuevos. Para que Supabase cancele
 pedidos vencidos aunque nadie visite la aplicación, habilitar Supabase Cron/`pg_cron`
 y ejecutar una vez `supabase/cron/007_expirar_pedidos.sql`. El historial también
 procesa vencimientos al abrirse y las transiciones de estado verifican el plazo.
+
+La migración 009 añade coordenadas de negocio y entrega y una función transaccional
+para conservar ambos puntos en cada pedido. El vendedor configura el pin desde
+su perfil. Las entregas coordinadas requieren un pin de destino y consentimiento
+del comprador para calcular la ruta.
+
+El mapa usa teselas de OpenStreetMap, búsquedas puntuales de Nominatim y rutas de
+la instancia pública de OSRM. La búsqueda solo envía una dirección tras marcar
+su consentimiento y pulsar «Buscar»; el cálculo de ruta comparte coordenadas
+solo con el consentimiento de la compra. Los servicios públicos no ofrecen SLA
+ni son adecuados para producción con tráfico relevante: sustituirlos por una
+instancia propia o proveedor contratado antes de desplegar a escala. La duración
+es una estimación de conducción, no considera tráfico ni rastrea al repartidor
+en vivo. Los pedidos históricos sin coordenadas conservan su comportamiento y
+no muestran una ruta.
 
 ## Operaciones reales y demostración
 

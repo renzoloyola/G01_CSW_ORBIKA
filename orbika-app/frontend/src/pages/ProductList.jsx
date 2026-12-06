@@ -86,25 +86,57 @@ export default function ProductList() {
 
   return (
     <div className="min-w-0">
-      {/* Encabezado editorial de la vista de catálogo */}
-      <section className="bg-forest text-paper border-b border-forest-deep">
-        <div className="max-w-6xl mx-auto px-4 py-8 sm:py-12">
-          <span className="text-xs font-semibold text-amber uppercase tracking-wider">
-            Mercado Circular en Tacna
-          </span>
-          <h1 className="font-serif text-3xl sm:text-4xl font-bold text-white mt-1">
-            Catálogo de alimentos
-          </h1>
-          <p className="text-sage-pale/90 text-sm sm:text-base mt-2 max-w-xl">
-            Encuentra y rescata alimentos en perfecto estado a precios reducidos, publicados hoy por comercios de la ciudad.
-          </p>
+      <section className="relative overflow-hidden border-b border-sage/30 bg-paper-warm text-forest-deep">
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 opacity-20 bg-[radial-gradient(#8B9A74_0.7px,transparent_0.7px)] [background-size:20px_20px]" />
+        <div aria-hidden="true" className="pointer-events-none absolute -right-20 -top-32 h-80 w-80 rounded-[45%_55%_60%_40%] bg-amber/20 blur-3xl" />
+        <div aria-hidden="true" className="pointer-events-none absolute -bottom-36 left-[30%] h-72 w-72 rounded-full bg-sage/25 blur-3xl" />
+        <div className="relative mx-auto flex max-w-6xl items-end justify-between gap-8 px-4 pb-16 pt-10 sm:pb-20 sm:pt-12">
+          <div>
+            <span className="inline-flex items-center gap-2 rounded-full border border-moss/15 bg-card/80 px-3.5 py-1.5 text-xs font-bold uppercase tracking-[0.13em] text-forest shadow-sm">
+              <span className="h-2 w-2 rounded-full bg-terra" />
+              Mercado circular · Tacna
+            </span>
+            <h1 className="mt-3 font-serif text-3xl font-bold tracking-tight text-forest-deep sm:text-4xl lg:text-5xl">
+              Catálogo de alimentos
+            </h1>
+            <p className="mt-2 max-w-xl text-sm leading-relaxed text-ink-soft sm:text-base">
+              Encuentra y rescata alimentos en perfecto estado a precios reducidos, publicados por comercios de la ciudad.
+            </p>
+          </div>
+          <div className="hidden shrink-0 items-center gap-3 rounded-full border border-sage/40 bg-card/80 px-4 py-3 shadow-sm md:flex">
+            <span className="flex h-10 w-10 items-center justify-center rounded-full bg-amber/25 text-forest">
+              <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                <path d="M12 21c-4-2-7-6-7-10a7 7 0 0 1 14 0c0 4-3 8-7 10Z" />
+                <path d="M12 11v6" />
+              </svg>
+            </span>
+            <span>
+              <span className="block text-sm font-semibold text-forest-deep">Compra local</span>
+              <span className="block text-xs text-ink-soft">Rescata alimentos de Tacna</span>
+            </span>
+          </div>
         </div>
       </section>
 
       {/* Contenedor de filtros y productos */}
-      <div id="catalogo-alimentos" className="max-w-6xl mx-auto px-4 py-8">
+      <div id="catalogo-alimentos" className="max-w-6xl mx-auto px-4 -mt-7 pb-10 relative z-10">
         {/* Barra superior de Búsqueda y Botón Filtros Móvil */}
-        <div className="bg-card border border-sage/40 rounded-2xl p-4 sm:p-5 shadow-card mb-6">
+        <div className="bg-card border border-white/80 rounded-3xl p-4 sm:p-6 shadow-xl shadow-forest/10 mb-8">
+          <div className="flex items-center justify-between gap-4 mb-4">
+            <div>
+              <h2 className="font-serif text-xl sm:text-2xl font-bold text-forest-deep">
+                Encuentra tu próxima oportunidad
+              </h2>
+              <p className="text-xs sm:text-sm text-ink-soft mt-1">
+                Busca por alimento, zona o precio.
+              </p>
+            </div>
+            <span className="hidden sm:inline-flex items-center gap-2 rounded-full bg-sage/25 text-forest px-3 py-1.5 text-xs font-semibold shrink-0">
+              <span className="w-1.5 h-1.5 rounded-full bg-moss" />
+              Ofertas de Tacna
+            </span>
+          </div>
+
           <form onSubmit={aplicarFiltros} className="flex flex-col gap-3">
             <div className="flex gap-2">
               <div className="relative flex-1">
@@ -120,36 +152,55 @@ export default function ProductList() {
                   value={filtros.busqueda}
                   onChange={cambiar}
                   placeholder="Buscar productos (ej. pan, yogurt, paltas)…"
-                  className="w-full pl-9 pr-4 py-2.5 bg-white border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-moss/40 focus:border-moss"
+                  className="w-full pl-9 pr-4 py-3 bg-white border border-sage/50 rounded-xl text-sm placeholder:text-ink-soft/50 focus:outline-none focus:ring-2 focus:ring-moss/30 focus:border-moss transition-shadow"
                   aria-label="Buscar producto por nombre"
                 />
               </div>
 
               {/* Botón Filtros en Móvil */}
-              <button
-                type="button"
-                onClick={() => setModalFiltrosAbierto(true)}
-                className="lg:hidden flex items-center gap-1.5 bg-paper-warm border border-forest/20 text-forest-deep px-3.5 py-2.5 rounded-xl text-sm font-medium hover:bg-sage/30 transition-colors focus-visible:ring-2 focus-visible:ring-moss focus:outline-none shrink-0"
-                aria-label="Abrir panel de filtros"
-              >
-                <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
-                </svg>
-                <span>Filtros</span>
-                {cantidadFiltrosActivos > 0 && (
-                  <span className="bg-forest text-white text-[11px] font-bold w-5 h-5 rounded-full flex items-center justify-center">
-                    {cantidadFiltrosActivos}
-                  </span>
-                )}
-              </button>
+              <span className="lg:hidden">
+                <button
+                  type="button"
+                  onClick={() => setModalFiltrosAbierto(true)}
+                  className="flex items-center gap-1.5 bg-paper-warm border border-sage/60 text-forest-deep px-3 py-2.5 rounded-xl text-sm font-semibold hover:bg-sage/30 transition-colors focus-visible:ring-2 focus-visible:ring-moss focus:outline-none shrink-0"
+                  aria-label="Abrir panel de filtros"
+                >
+                  <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
+                  </svg>
+                  <span>Filtros</span>
+                  {cantidadFiltrosActivos > 0 && (
+                    <span className="bg-forest text-white text-[11px] font-bold w-5 h-5 rounded-full flex items-center justify-center">
+                      {cantidadFiltrosActivos}
+                    </span>
+                  )}
+                </button>
+              </span>
 
-              <Button
-                type="submit"
-                variant="primary"
-                className="hidden lg:inline-flex"
-              >
-                Buscar
-              </Button>
+              <span className="hidden lg:inline-flex">
+                <Button
+                  type="submit"
+                  variant="primary"
+                  className="rounded-xl px-6"
+                >
+                  Buscar
+                </Button>
+              </span>
+
+              <span className="lg:hidden">
+                <Button
+                  type="submit"
+                  variant="primary"
+                  className="!px-3 shrink-0"
+                  aria-label="Buscar productos"
+                  title="Buscar productos"
+                >
+                  <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+                    <circle cx="11" cy="11" r="8" />
+                    <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                  </svg>
+                </Button>
+              </span>
             </div>
 
             {/* Filtros integrados en Escritorio */}
@@ -162,7 +213,7 @@ export default function ProductList() {
                   name="categoriaId"
                   value={filtros.categoriaId}
                   onChange={(event) => seleccionarCategoria(event.target.value)}
-                  className="w-full bg-white border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-moss/40"
+                  className="w-full bg-white border border-sage/50 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-moss/30 focus:border-moss"
                 >
                   <option value="">Todas las categorías</option>
                   {categorias.map((c) => (
@@ -183,7 +234,7 @@ export default function ProductList() {
                   value={filtros.zona}
                   onChange={cambiar}
                   placeholder="Ej. Cercado, Pocollay"
-                  className="w-full bg-white border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-moss/40"
+                  className="w-full bg-white border border-sage/50 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-moss/30 focus:border-moss"
                 />
               </div>
 
@@ -199,7 +250,7 @@ export default function ProductList() {
                   value={filtros.maxPrecio}
                   onChange={cambiar}
                   placeholder="Sin límite"
-                  className="w-full bg-white border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-moss/40"
+                  className="w-full bg-white border border-sage/50 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-moss/30 focus:border-moss"
                 />
               </div>
 
@@ -228,7 +279,7 @@ export default function ProductList() {
 
             {/* Chips rápidos de categorías */}
             {categorias.length > 0 && (
-              <div className="flex items-center gap-1.5 overflow-x-auto pt-2 pb-1 text-xs no-scrollbar">
+              <div className="flex items-center gap-2 overflow-x-auto pt-3 pb-1 text-xs no-scrollbar">
                 <span className="text-ink-soft/70 font-semibold shrink-0 mr-1 hidden sm:inline">
                   Categorías:
                 </span>
@@ -236,10 +287,10 @@ export default function ProductList() {
                   type="button"
                   onClick={() => seleccionarCategoria("")}
                   aria-pressed={!aplicados.categoriaId}
-                  className={`px-3 py-1 rounded-full border transition-all shrink-0 font-medium ${
+                  className={`px-3.5 py-1.5 rounded-full border transition-all shrink-0 font-semibold ${
                     !aplicados.categoriaId
-                      ? "bg-forest text-white border-forest shadow-xs"
-                      : "bg-paper-warm border-sage/40 text-forest-deep hover:bg-sage/30"
+                      ? "bg-forest text-white border-forest shadow-sm"
+                      : "bg-paper-warm border-sage/50 text-forest-deep hover:bg-sage/30 hover:border-moss/40"
                   }`}
                 >
                   Todas
@@ -252,10 +303,10 @@ export default function ProductList() {
                       type="button"
                       onClick={() => seleccionarCategoria(c.id)}
                       aria-pressed={activa}
-                      className={`px-3 py-1 rounded-full border transition-all shrink-0 font-medium ${
+                      className={`px-3.5 py-1.5 rounded-full border transition-all shrink-0 font-semibold ${
                         activa
-                          ? "bg-forest text-white border-forest shadow-xs"
-                          : "bg-paper-warm border-sage/40 text-forest-deep hover:bg-sage/30"
+                          ? "bg-forest text-white border-forest shadow-sm"
+                          : "bg-paper-warm border-sage/50 text-forest-deep hover:bg-sage/30 hover:border-moss/40"
                       }`}
                     >
                       {c.nombre}
@@ -285,7 +336,7 @@ export default function ProductList() {
                 value={filtros.busqueda}
                 onChange={cambiar}
                 placeholder="Nombre del alimento…"
-                className="w-full border border-gray-300 rounded-xl px-3 py-2 bg-white"
+                className="w-full border border-sage/50 rounded-xl px-3 py-2.5 bg-white focus:outline-none focus:ring-2 focus:ring-moss/30 focus:border-moss"
               />
             </div>
 
@@ -297,7 +348,7 @@ export default function ProductList() {
                 name="categoriaId"
                 value={filtros.categoriaId}
                 onChange={cambiar}
-                className="w-full border border-gray-300 rounded-xl px-3 py-2 bg-white"
+                className="w-full border border-sage/50 rounded-xl px-3 py-2.5 bg-white focus:outline-none focus:ring-2 focus:ring-moss/30 focus:border-moss"
               >
                 <option value="">Todas las categorías</option>
                 {categorias.map((c) => (
@@ -318,7 +369,7 @@ export default function ProductList() {
                 value={filtros.zona}
                 onChange={cambiar}
                 placeholder="Ej. Pocollay, Cono Sur, Centro…"
-                className="w-full border border-gray-300 rounded-xl px-3 py-2 bg-white"
+                className="w-full border border-sage/50 rounded-xl px-3 py-2.5 bg-white focus:outline-none focus:ring-2 focus:ring-moss/30 focus:border-moss"
               />
             </div>
 
@@ -334,7 +385,7 @@ export default function ProductList() {
                 value={filtros.maxPrecio}
                 onChange={cambiar}
                 placeholder="Sin tope de precio"
-                className="w-full border border-gray-300 rounded-xl px-3 py-2 bg-white"
+                className="w-full border border-sage/50 rounded-xl px-3 py-2.5 bg-white focus:outline-none focus:ring-2 focus:ring-moss/30 focus:border-moss"
               />
             </div>
 
@@ -359,9 +410,9 @@ export default function ProductList() {
         </Modal>
 
         {/* Encabezado de Resultados y Ordenamiento */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6 pb-4 border-b border-sage/30">
           <div className="flex items-center gap-2">
-            <h2 className="font-serif text-2xl font-semibold text-forest-deep">
+            <h2 className="font-serif text-2xl sm:text-3xl font-semibold text-forest-deep">
               Catálogo disponible
             </h2>
             {!cargando && !error && !errorCategorias && (
@@ -383,7 +434,7 @@ export default function ProductList() {
                 cambiar(e);
                 setAplicados((a) => ({ ...a, orden: e.target.value }));
               }}
-              className="bg-card border border-sage/50 rounded-xl px-3 py-1.5 text-xs sm:text-sm font-medium text-forest-deep focus:outline-none focus:ring-2 focus:ring-moss/40"
+              className="bg-card border border-sage/50 rounded-xl px-3 py-2 text-xs sm:text-sm font-semibold text-forest-deep focus:outline-none focus:ring-2 focus:ring-moss/30 focus:border-moss"
             >
               <option value="recientes">Más recientes</option>
               <option value="mayor_descuento">Mayor descuento</option>
@@ -420,7 +471,7 @@ export default function ProductList() {
         )}
 
         {!cargando && !error && !errorCategorias && productos.length > 0 && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 sm:gap-6">
             {productos.map((producto) => (
               <ProductCard key={producto.id} producto={producto} />
             ))}

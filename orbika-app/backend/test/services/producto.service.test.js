@@ -89,6 +89,23 @@ describe("servicio de productos", () => {
     expect(qPedidos.eq).toHaveBeenCalledWith("estado", "completado");
   });
 
+  it("solo indica si el vendedor tiene pin, sin exponer sus coordenadas en el detalle público", async () => {
+    const qProd = queryReturning({
+      id: 7,
+      vendedor_id: "seller-4",
+      estado_publicacion: "publicado",
+      perfiles: { ubicacion_latitud: -18.01, ubicacion_longitud: -70.25, nombre_negocio: "Pan Tacneño" },
+    });
+    const qPedidos = queryReturning([]);
+    const producto = await obtenerProducto(7, {
+      from: (table) => table === "productos_con_descuento" ? qProd : qPedidos,
+    });
+    expect(producto.perfiles).toEqual({
+      nombre_negocio: "Pan Tacneño",
+      ubicacion_coordenadas_configuradas: true,
+    });
+  });
+
   it("degrada con seguridad si la consulta de reputación falla o no hay reseñas", async () => {
     const qVacio = queryReturning([]);
     await expect(obtenerReputacionVendedor("seller-2", { from: () => qVacio }))

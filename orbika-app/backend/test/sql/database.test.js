@@ -46,6 +46,7 @@ beforeAll(async () => {
   await db.exec(readFileSync(new URL("../../../supabase/migrations/006_impact_admin_governance.sql", import.meta.url), "utf8"));
   await db.exec(readFileSync(new URL("../../../supabase/migrations/007_pickup_payment_expiry.sql", import.meta.url), "utf8"));
   await db.exec(readFileSync(new URL("../../../supabase/migrations/008_favoritos_mensajes_categorias_premium.sql", import.meta.url), "utf8"));
+  await db.exec(readFileSync(new URL("../../../supabase/migrations/009_delivery_coordinates.sql", import.meta.url), "utf8"));
   await db.query("update public.perfiles set rol='administrador' where id=$1", [admin]);
   await db.exec("grant select,update on public.perfiles to authenticated; grant select on public.pedidos,public.detalle_pedidos,public.productos to authenticated;");
 }, 30000);
@@ -494,5 +495,79 @@ describe("migraciones ejecutadas en PostgreSQL", () => {
     expect(Number(reporte.pedidos_completados)).toBe(1);
     expect(Array.isArray(reporte.por_categoria)).toBe(true);
     expect(reporte.por_categoria[0].categoria).toBe("Panadería");
+  });
+
+  it("009: guarda la ruta estimada como snapshot y protege el reintento del pedido", async () => {
+    await db.query("update public.perfiles set ubicacion_latitud=-18.0146, ubicacion_longitud=-70.2536 where id=$1", [seller]);
+    await db.query("update public.productos set modalidad_entrega='coordinada' where id=$1", [productoId]);
+    const fechaRecojo = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+    const compraConRuta = (latitud, longitud) => db.query(
+      `select * from public.crear_pedido_transaccion_con_ruta(
+        $1,$2,1,'coordinada','Dirección de prueba',$3::uuid,'yape',$4,$5,$6,true
+      )`,
+      [productoId, buyer, "d9000000-0000-4000-8000-000000000001", fechaRecojo, latitud, longitud]
+    );
+
+    const primero = (await compraConRuta(-18.02, -70.24)).rows[0];
+    expect(primero).toMatchObject({
+      origen_latitud: -18.0146,
+      origen_longitud: -70.2536,
+      destino_latitud: -18.02,
+      destino_longitud: -70.24,
+    });
+    expect(primero.mapa_consentido_at).toBeTruthy();
+
+    await db.query("update public.perfiles set ubicacion_latitud=-17.9, ubicacion_longitud=-70.1 where id=$1", [seller]);
+    const reintento = (await compraConRuta(-18.02, -70.24)).rows[0];
+    expect(reintento.id).toBe(primero.id);
+    expect(reintento.origen_latitud).toBe(-18.0146);
+
+    await db.exec("savepoint ruta_otro_destino;");
+    await expect(compraConRuta(-18.03, -70.24)).rejects.toThrow("otros datos");
+    await db.exec("rollback to savepoint ruta_otro_destino;");
+    expect(Number((await db.query("select count(*) as total from public.pedidos where clave_idempotencia=$1", ["d9000000-0000-4000-8000-000000000001"])).rows[0].total)).toBe(1);
+  });
+
+  it("009: no crea una entrega coordinada sin consentimiento o pin del negocio", async () => {
+    await db.query("update public.productos set modalidad_entrega='coordinada' where id=$1", [productoId]);
+    const fechaRecojo = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+    await db.exec("savepoint ruta_sin_consentimiento;");
+    await expect(db.query(
+      `select * from public.crear_pedido_transaccion_con_ruta(
+        $1,$2,1,'coordinada','Dirección de prueba',$3::uuid,'yape',$4,-18.02,-70.24,false
+      )`,
+      [productoId, buyer, "d9000000-0000-4000-8000-000000000002", fechaRecojo]
+    )).rejects.toThrow("aceptar");
+    await db.exec("rollback to savepoint ruta_sin_consentimiento;");
+
+    await db.exec("savepoint ruta_sin_origen;");
+    await expect(db.query(
+      `select * from public.crear_pedido_transaccion_con_ruta(
+        $1,$2,1,'coordinada','Dirección de prueba',$3::uuid,'yape',$4,-18.02,-70.24,true
+      )`,
+      [productoId, buyer, "d9000000-0000-4000-8000-000000000003", fechaRecojo]
+    )).rejects.toThrow("ubicación");
+    await db.exec("rollback to savepoint ruta_sin_origen;");
+    expect(await stock()).toBe(3);
+    expect((await db.query("select id from public.pedidos where clave_idempotencia in ($1,$2)", [
+      "d9000000-0000-4000-8000-000000000002",
+      "d9000000-0000-4000-8000-000000000003",
+    ])).rows).toHaveLength(0);
+  });
+
+  it("009: limita la nueva RPC a service_role y valida los rangos de coordenadas", async () => {
+    const firma = "public.crear_pedido_transaccion_con_ruta(bigint,uuid,integer,text,text,uuid,text,timestamptz,double precision,double precision,boolean)";
+    const permisos = (await db.query(
+      "select has_function_privilege('authenticated',$1,'execute') as autenticado, has_function_privilege('service_role',$1,'execute') as servicio",
+      [firma]
+    )).rows[0];
+    expect(permisos).toEqual({ autenticado: false, servicio: true });
+
+    await db.exec("savepoint coordenada_invalida;");
+    await expect(db.query(
+      "update public.perfiles set ubicacion_latitud=91, ubicacion_longitud=-70 where id=$1",
+      [seller]
+    )).rejects.toThrow("perfil_ubicacion_coordenadas_validas");
+    await db.exec("rollback to savepoint coordenada_invalida;");
   });
 });

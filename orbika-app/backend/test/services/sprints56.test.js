@@ -24,6 +24,47 @@ describe("Sprint 6: titularidad y calificación", () => {
     expect(q.eq).toHaveBeenCalledWith("id", "seller");
     expect(q.update).toHaveBeenCalledWith({ nombre_negocio: "Pan", ubicacion: "Tacna" });
   });
+  it("guarda pares válidos de coordenadas solo para el perfil vendedor", async () => {
+    const q = { update: vi.fn(() => q), eq: vi.fn(() => q), select: () => q, single: async () => ({ data: { id: "seller" } }) };
+    await actualizarPerfil(
+      { id: "seller", rol: "vendedor" },
+      { ubicacion_latitud: -18.01, ubicacion_longitud: -70.25 },
+      { from: () => q }
+    );
+    expect(q.update).toHaveBeenCalledWith({ ubicacion_latitud: -18.01, ubicacion_longitud: -70.25 });
+    const db = { from: vi.fn() };
+    await expect(actualizarPerfil(
+      { id: "seller", rol: "vendedor" },
+      { ubicacion_latitud: 91, ubicacion_longitud: -70.25 },
+      db
+    )).rejects.toMatchObject({ status: 400 });
+    await expect(actualizarPerfil(
+      buyer,
+      { ubicacion_latitud: -18.01, ubicacion_longitud: -70.25 },
+      db
+    )).rejects.toMatchObject({ status: 400 });
+    expect(db.from).not.toHaveBeenCalled();
+  });
+  it("explica cuando falta la migración de coordenadas del perfil", async () => {
+    const q = {
+      update: () => q,
+      eq: () => q,
+      select: () => q,
+      single: async () => ({
+        data: null,
+        error: { code: "PGRST204", message: "Could not find the 'ubicacion_latitud' column in the schema cache" },
+      }),
+    };
+    await expect(actualizarPerfil(
+      { id: "seller", rol: "vendedor" },
+      { ubicacion_latitud: -18.01, ubicacion_longitud: -70.25 },
+      { from: () => q }
+    )).rejects.toMatchObject({
+      status: 503,
+      code: "PROFILE_COORDINATES_MIGRATION_REQUIRED",
+      message: expect.stringContaining("009_delivery_coordinates.sql"),
+    });
+  });
   it.each([0, 6, 1.5, true, [5], null])("rechaza puntaje %j sin persistir", async score => {
     const db = database();
     await expect(calificarPedido(1, buyer, score, "", db)).rejects.toMatchObject({ status: 400 });

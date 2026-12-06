@@ -34,13 +34,21 @@ export async function crearPedido(actor, input, db = supabaseAdmin) {
   exigirRol(actor, "comprador");
   const datos = validarCompra(input);
   if (actor.activo === false) throw new AppError(403, "FORBIDDEN", "La cuenta no está habilitada para nuevas compras.");
-  const { data, error } = await db.rpc("crear_pedido_transaccion", {
+  const funcion = datos.modalidadEntrega === "coordinada"
+    ? "crear_pedido_transaccion_con_ruta"
+    : "crear_pedido_transaccion";
+  const { data, error } = await db.rpc(funcion, {
     p_producto_id: datos.productoId, p_comprador_id: actor.id, p_cantidad: datos.cantidad,
     p_modalidad_entrega: datos.modalidadEntrega, p_referencia_entrega: datos.referenciaEntrega,
     p_clave_idempotencia: datos.claveIdempotencia,
     ...(datos.metodoPago ? {
       p_metodo_pago: datos.metodoPago,
       p_fecha_recojo: datos.fechaRecojo,
+    } : {}),
+    ...(datos.modalidadEntrega === "coordinada" ? {
+      p_destino_latitud: datos.destinoLatitud,
+      p_destino_longitud: datos.destinoLongitud,
+      p_acepta_servicio_mapa: datos.aceptaServiciosMapa,
     } : {}),
   });
   if (error) {

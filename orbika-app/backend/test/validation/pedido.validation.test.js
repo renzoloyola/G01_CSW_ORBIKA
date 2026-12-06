@@ -17,6 +17,27 @@ describe("validación de pedidos", () => {
     expect(validarCompra({ claveIdempotencia, productoId: "3", cantidad: "2", modalidadEntrega: "recojo" }))
       .toEqual({ claveIdempotencia, productoId: 3, cantidad: 2, modalidadEntrega: "recojo", referenciaEntrega: null });
   });
+  it("valida el pin y el consentimiento en una entrega coordinada", () => {
+    expect(validarCompra({
+      claveIdempotencia, productoId: 3, cantidad: 1, modalidadEntrega: "coordinada",
+      referenciaEntrega: "Tacna", destinoLatitud: -18.01, destinoLongitud: -70.25,
+      aceptaServiciosMapa: true,
+    })).toMatchObject({
+      modalidadEntrega: "coordinada",
+      destinoLatitud: -18.01,
+      destinoLongitud: -70.25,
+      aceptaServiciosMapa: true,
+    });
+    expect(() => validarCompra({
+      claveIdempotencia, productoId: 3, cantidad: 1, modalidadEntrega: "coordinada",
+      referenciaEntrega: "Tacna", destinoLatitud: -18.01, destinoLongitud: -70.25,
+    })).toThrow("servicios externos");
+    expect(() => validarCompra({
+      claveIdempotencia, productoId: 3, cantidad: 1, modalidadEntrega: "coordinada",
+      referenciaEntrega: "Tacna", destinoLatitud: 91, destinoLongitud: -70.25,
+      aceptaServiciosMapa: true,
+    })).toThrow("pin");
+  });
 
   it.each([
     [{ productoId: 0, cantidad: 1, modalidadEntrega: "recojo" }, "producto"],

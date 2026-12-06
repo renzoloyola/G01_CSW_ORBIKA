@@ -36,6 +36,24 @@ describe("servicio de pedidos", () => {
     await expect(crearPedido({ id: "buyer", rol: "comprador" }, compra, db)).resolves.toEqual({ id: 7 });
     expect(db.rpc).toHaveBeenCalledWith("crear_pedido_transaccion", expect.objectContaining({ p_comprador_id: "buyer", p_clave_idempotencia: compra.claveIdempotencia }));
   });
+  it("crea entregas coordinadas con pin y consentimiento mediante el RPC de ruta", async () => {
+    const datos = {
+      ...compra,
+      modalidadEntrega: "coordinada",
+      referenciaEntrega: "Tacna",
+      destinoLatitud: -18.01,
+      destinoLongitud: -70.25,
+      aceptaServiciosMapa: true,
+    };
+    const db = { rpc: vi.fn().mockResolvedValue({ data: { id: 8 }, error: null }) };
+    await expect(crearPedido({ id: "buyer", rol: "comprador" }, datos, db)).resolves.toEqual({ id: 8 });
+    expect(db.rpc).toHaveBeenCalledWith("crear_pedido_transaccion_con_ruta", expect.objectContaining({
+      p_comprador_id: "buyer",
+      p_destino_latitud: -18.01,
+      p_destino_longitud: -70.25,
+      p_acepta_servicio_mapa: true,
+    }));
+  });
   it("propaga un conflicto de stock como fracaso, sin inventar un pedido", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const db = { rpc: vi.fn().mockResolvedValue({ data: null, error: { code: "P0001", message: "Producto no disponible, vencido o sin stock suficiente" } }) };

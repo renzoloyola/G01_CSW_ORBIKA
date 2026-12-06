@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import OrderActions from "../OrderActions";
 import { Badge } from "../ui";
 import { etiquetaMetodoPago, tiempoRestanteTexto } from "../../pages/order.helpers";
+import DeliveryRouteMap from "./DeliveryRouteMap";
 
 const ESTADOS = {
   creado: {
@@ -187,6 +188,8 @@ export default function OrderCard({ pedido, rol, onRefresh }) {
                 : pedido.referencia_entrega}
             </p>
           )}
+
+          {pedido.modalidad_entrega === "coordinada" && <DeliveryRouteMap pedido={pedido} />}
 
           {/* Motivo de cancelación si fue cancelado */}
           {pedido.motivo_cancelacion && (

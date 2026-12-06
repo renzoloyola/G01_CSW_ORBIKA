@@ -6,6 +6,14 @@ import { useToast } from "../context/ToastContext";
 import Badge from "./ui/Badge";
 import Button from "./ui/Button";
 
+function claseEnlaceNavegacion(activo) {
+  return `inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-forest ${
+    activo
+      ? "bg-amber font-semibold text-forest-deep shadow-sm"
+      : "text-paper/90 hover:bg-white/10 hover:text-white"
+  }`;
+}
+
 export default function Navbar() {
   const { usuario, perfil, cerrarSesion } = useAuth();
   const { toast } = useToast();
@@ -38,6 +46,7 @@ export default function Navbar() {
   const esVendedor = perfil?.rol === "vendedor";
   const esAdministrador = perfil?.rol === "administrador";
   const etiquetaRol = esAdministrador ? "Administrador" : esVendedor ? "Vendedor" : "Comprador";
+  const nombreUsuario = perfil?.nombre || usuario?.email || "Usuario";
   const puedeVerPedidos = Boolean(usuario && !esAdministrador);
 
   return (
@@ -75,39 +84,35 @@ export default function Navbar() {
         </Link>
 
         {/* Navegación de escritorio */}
-        <nav className="hidden md:flex items-center gap-6 text-sm font-medium">
+        <nav className="hidden items-center gap-1 rounded-full border border-white/10 bg-forest-deep/35 p-1 text-sm font-medium shadow-inner md:flex">
           <Link
             to="/"
-            className={`transition-colors py-1 focus-visible:ring-2 focus-visible:ring-amber rounded-md focus:outline-none ${
-              location.pathname === "/"
-                ? "text-amber font-semibold"
-                : "text-paper/90 hover:text-white"
-            }`}
+            aria-current={location.pathname === "/" ? "page" : undefined}
+            className={claseEnlaceNavegacion(location.pathname === "/")}
           >
             Inicio
           </Link>
 
           <Link
             to="/catalogo"
-            className={`transition-colors py-1 focus-visible:ring-2 focus-visible:ring-amber rounded-md focus:outline-none ${
-              location.pathname.startsWith("/catalogo") || location.pathname.startsWith("/productos")
-                ? "text-amber font-semibold"
-                : "text-paper/90 hover:text-white"
-            }`}
+            aria-current={location.pathname.startsWith("/catalogo") || location.pathname.startsWith("/productos") ? "page" : undefined}
+            className={claseEnlaceNavegacion(location.pathname.startsWith("/catalogo") || location.pathname.startsWith("/productos"))}
           >
             Catálogo
           </Link>
 
           <Link
             to="/impacto"
-            className={`transition-colors py-1 focus-visible:ring-2 focus-visible:ring-amber rounded-md focus:outline-none ${location.pathname === "/impacto" ? "text-amber font-semibold" : "text-paper/90 hover:text-white"}`}
+            aria-current={location.pathname === "/impacto" ? "page" : undefined}
+            className={claseEnlaceNavegacion(location.pathname === "/impacto")}
           >
             Impacto
           </Link>
 
           {esAdministrador && <Link
             to="/administracion"
-            className={`transition-colors py-1 focus-visible:ring-2 focus-visible:ring-amber rounded-md focus:outline-none ${location.pathname === "/administracion" ? "text-amber font-semibold" : "text-paper/90 hover:text-white"}`}
+            aria-current={location.pathname === "/administracion" ? "page" : undefined}
+            className={claseEnlaceNavegacion(location.pathname === "/administracion")}
           >
             Administración
           </Link>}
@@ -115,11 +120,8 @@ export default function Navbar() {
           {esVendedor && (
             <Link
               to="/publicar"
-              className={`transition-colors py-1 flex items-center gap-1.5 focus-visible:ring-2 focus-visible:ring-amber rounded-md focus:outline-none ${
-                location.pathname === "/publicar"
-                  ? "text-amber font-semibold"
-                  : "text-paper/90 hover:text-white"
-              }`}
+              aria-current={location.pathname === "/publicar" ? "page" : undefined}
+              className={claseEnlaceNavegacion(location.pathname === "/publicar")}
             >
               <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                 <circle cx="12" cy="12" r="10" />
@@ -134,43 +136,31 @@ export default function Navbar() {
             <>
               <Link
                 to="/mis-pedidos"
-                className={`transition-colors py-1 focus-visible:ring-2 focus-visible:ring-amber rounded-md focus:outline-none ${
-                  location.pathname === "/mis-pedidos"
-                    ? "text-amber font-semibold"
-                    : "text-paper/90 hover:text-white"
-                }`}
+                aria-current={location.pathname === "/mis-pedidos" ? "page" : undefined}
+                className={claseEnlaceNavegacion(location.pathname === "/mis-pedidos")}
               >
                 {esVendedor ? "Mis ventas" : "Mis compras"}
               </Link>
               {esVendedor && (
                 <Link
                   to="/estadisticas"
-                  className={`transition-colors py-1 focus-visible:ring-2 focus-visible:ring-amber rounded-md focus:outline-none ${
-                    location.pathname === "/estadisticas"
-                      ? "text-amber font-semibold"
-                      : "text-paper/90 hover:text-white"
-                  }`}
+                  aria-current={location.pathname === "/estadisticas" ? "page" : undefined}
+                  className={claseEnlaceNavegacion(location.pathname === "/estadisticas")}
                 >
                   Estadísticas
                 </Link>
               )}
               <Link
                 to="/mis-favoritos"
-                className={`transition-colors py-1 focus-visible:ring-2 focus-visible:ring-amber rounded-md focus:outline-none ${
-                  location.pathname === "/mis-favoritos"
-                    ? "text-amber font-semibold"
-                    : "text-paper/90 hover:text-white"
-                }`}
+                aria-current={location.pathname === "/mis-favoritos" ? "page" : undefined}
+                className={claseEnlaceNavegacion(location.pathname === "/mis-favoritos")}
               >
                 Favoritos
               </Link>
               <Link
                 to="/mensajes"
-                className={`transition-colors py-1 focus-visible:ring-2 focus-visible:ring-amber rounded-md focus:outline-none ${
-                  location.pathname === "/mensajes"
-                    ? "text-amber font-semibold"
-                    : "text-paper/90 hover:text-white"
-                }`}
+                aria-current={location.pathname === "/mensajes" ? "page" : undefined}
+                className={claseEnlaceNavegacion(location.pathname === "/mensajes")}
               >
                 Mensajes
               </Link>
@@ -178,16 +168,19 @@ export default function Navbar() {
           )}
 
           {usuario ? (
-            <div className="flex items-center gap-3 pl-2 border-l border-forest-deep/60">
-                <div className="flex flex-col items-end">
-                  <Link to="/mi-perfil" className="text-xs text-amber hover:underline">Mi perfil</Link>
-                <span className="text-xs font-semibold text-white truncate max-w-[140px]">
-                  {perfil?.nombre || usuario.email}
+            <div className="flex items-center gap-2.5 border-l border-white/15 pl-3">
+              <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-amber/30 bg-amber/15 font-serif font-bold text-amber">
+                {nombreUsuario.charAt(0).toUpperCase()}
+              </span>
+              <div className="flex min-w-0 flex-col items-start">
+                <Link to="/mi-perfil" className="text-[11px] font-semibold leading-none text-amber hover:underline">Mi perfil</Link>
+                <span className="mt-1 max-w-[120px] truncate text-xs font-semibold text-white">
+                  {nombreUsuario}
                 </span>
                 <Badge
                   variant={esVendedor ? "warning" : "info"}
                   size="sm"
-                  className="mt-0.5"
+                  className="mt-1"
                 >
                   {etiquetaRol}
                 </Badge>
@@ -197,7 +190,7 @@ export default function Navbar() {
                 type="button"
                 disabled={DEMO_MODE}
                 onClick={manejarSalir}
-                className="text-xs border border-paper/30 hover:border-paper hover:bg-forest-deep/40 text-paper font-medium px-3 py-1.5 rounded-lg transition-all focus-visible:ring-2 focus-visible:ring-amber focus:outline-none cursor-pointer"
+                className="cursor-pointer rounded-full border border-paper/30 px-4 py-2 text-xs font-semibold text-paper transition-all hover:border-paper hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber"
               >
                 Salir
               </button>
