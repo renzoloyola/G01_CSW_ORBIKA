@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { accionesPermitidas, calcularImpactoPedidos, generarCsvImpacto } from "./order.helpers.js";
+import { accionesPermitidas, calcularImpactoPedidos, fechaLimaInput, generarCsvImpacto } from "./order.helpers.js";
+
+describe("fechas de Lima", () => {
+  it("convierte una fecha al formato YYYY-MM-DD usado por inputs", () => {
+    expect(fechaLimaInput(new Date("2026-12-08T01:30:00.000Z"))).toBe("2026-12-07");
+  });
+});
 
 describe("acciones de pedido", () => {
   it.each([

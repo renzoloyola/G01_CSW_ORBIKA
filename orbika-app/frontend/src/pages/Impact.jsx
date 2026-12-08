@@ -4,7 +4,8 @@ import { DEMO_MODE } from "../services/marketplace";
 import { useAuth } from "../context/AuthContext";
 import { StatePanel } from "../components/ui";
 import { usePageTitle } from "../hooks/usePageTitle";
-import { calcularImpactoPedidos, generarCsvImpacto } from "./order.helpers";
+import { calcularImpactoPedidos, fechaLimaInput } from "./order.helpers";
+import { imprimirReporteImpacto } from "./impact.pdf";
 
 const formatoNumero = new Intl.NumberFormat("es-PE", { maximumFractionDigits: 0 });
 const formatoKg = new Intl.NumberFormat("es-PE", { minimumFractionDigits: 0, maximumFractionDigits: 3 });
@@ -24,8 +25,9 @@ export default function Impact() {
   const [resumen, setResumen] = useState(null);
   const [impactoPersonal, setImpactoPersonal] = useState(null);
   const [reporteDetallado, setReporteDetallado] = useState(null);
-  const [desde, setDesde] = useState("");
-  const [hasta, setHasta] = useState("");
+  const hoy = fechaLimaInput();
+  const [desde, setDesde] = useState(hoy);
+  const [hasta, setHasta] = useState(hoy);
   const [cargandoReporte, setCargandoReporte] = useState(false);
   const [errorReporte, setErrorReporte] = useState("");
   const [error, setError] = useState("");
@@ -63,23 +65,30 @@ export default function Impact() {
     return () => { vigente = false; };
   }, [usuario, perfil?.rol, intento]);
 
-  const descargarCsv = () => {
+  const descargarPdf = () => {
     if (!resumen) return;
-    const csv = generarCsvImpacto(reporteDetallado || resumen, impactoPersonal, perfil?.rol);
-    const blob = new Blob([`\uFEFF${csv}`], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const enlace = document.createElement("a");
-    enlace.href = url;
-    enlace.download = "orbika-impacto.csv";
-    document.body.appendChild(enlace);
-    enlace.click();
-    enlace.remove();
-    URL.revokeObjectURL(url);
+    try {
+      imprimirReporteImpacto({
+        reporte: reporteDetallado || resumen,
+        personal: impactoPersonal,
+        rol: perfil?.rol,
+      });
+    } catch (err) {
+      setErrorReporte(err.message || "No se pudo preparar el PDF.");
+    }
   };
 
   async function generarReportePeriodo(event) {
     if (event) event.preventDefault();
     if (DEMO_MODE || cargandoReporte) return;
+    if (desde < hoy || hasta < hoy) {
+      setErrorReporte("Las fechas no pueden ser anteriores al día actual.");
+      return;
+    }
+    if (hasta < desde) {
+      setErrorReporte("La fecha final no puede ser anterior a la fecha inicial.");
+      return;
+    }
     setCargandoReporte(true);
     setErrorReporte("");
     try {
@@ -124,13 +133,13 @@ export default function Impact() {
             {!cargando && !error && resumen && (
               <button
                 type="button"
-                onClick={descargarCsv}
+                onClick={descargarPdf}
                 className="mt-6 inline-flex min-h-11 items-center gap-2 rounded-full bg-amber px-5 py-2.5 text-xs font-bold text-forest-deep shadow-sm transition hover:-translate-y-0.5 hover:bg-amber-deep hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-forest"
               >
                 <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-4 w-4" aria-hidden="true">
                   <path d="M10 2.8v9.4m0 0 3.5-3.5M10 12.2 6.5 8.7M3.5 13.5v2.2c0 .8.6 1.4 1.4 1.4h10.2c.8 0 1.4-.6 1.4-1.4v-2.2" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
-                {reporteDetallado ? "Descargar reporte CSV" : "Descargar resumen CSV"}
+                {reporteDetallado ? "Exportar reporte PDF" : "Exportar resumen PDF"}
               </button>
             )}
           </div>
@@ -307,7 +316,7 @@ export default function Impact() {
             </div>
             <div className="p-5 sm:p-7">
               <p className="mb-5 text-sm leading-relaxed text-ink-soft">
-                Elige un rango de fechas. Después podrás revisar el desglose y exportarlo como CSV.
+                Elige un rango de fechas. Después podrás revisar el desglose y exportarlo como PDF.
               </p>
               <form onSubmit={generarReportePeriodo} className="grid gap-4 sm:grid-cols-2">
                 <div>
@@ -318,7 +327,12 @@ export default function Impact() {
                     id="impacto-desde"
                     type="date"
                     value={desde}
-                    onChange={(e) => setDesde(e.target.value)}
+                    min={hoy}
+                    onChange={(e) => {
+                      const nuevaDesde = e.target.value;
+                      setDesde(nuevaDesde);
+                      if (nuevaDesde && nuevaDesde > hasta) setHasta(nuevaDesde);
+                    }}
                     className="min-h-12 w-full rounded-2xl border border-sage/60 bg-white px-4 py-3 text-sm text-ink outline-none transition hover:border-sage focus:border-moss focus:ring-4 focus:ring-moss/10"
                   />
                 </div>
@@ -330,6 +344,7 @@ export default function Impact() {
                     id="impacto-hasta"
                     type="date"
                     value={hasta}
+                    min={desde || hoy}
                     onChange={(e) => setHasta(e.target.value)}
                     className="min-h-12 w-full rounded-2xl border border-sage/60 bg-white px-4 py-3 text-sm text-ink outline-none transition hover:border-sage focus:border-moss focus:ring-4 focus:ring-moss/10"
                   />
@@ -362,10 +377,10 @@ export default function Impact() {
                 </div>
                 <button
                   type="button"
-                  onClick={descargarCsv}
+                  onClick={descargarPdf}
                   className="rounded-full border border-forest/20 bg-card px-4 py-2 text-xs font-bold text-forest-deep transition hover:bg-sage/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
                 >
-                  Exportar CSV
+                  Exportar PDF
                 </button>
               </div>
               {Array.isArray(reporteDetallado.por_categoria) && reporteDetallado.por_categoria.length > 0 ? (

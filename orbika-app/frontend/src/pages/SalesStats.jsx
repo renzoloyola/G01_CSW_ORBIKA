@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { DEMO_MODE, marketplace, mensajeError } from "../services/marketplace";
 import { Button, StatePanel } from "../components/ui";
 import { usePageTitle } from "../hooks/usePageTitle";
+import { fechaLimaInput } from "./order.helpers";
 
 const formatoMoneda = new Intl.NumberFormat("es-PE", {
   style: "currency",
@@ -12,8 +13,9 @@ const formatoMoneda = new Intl.NumberFormat("es-PE", {
 
 export default function SalesStats() {
   usePageTitle("Estadísticas de ventas");
-  const [desde, setDesde] = useState("");
-  const [hasta, setHasta] = useState("");
+  const hoy = fechaLimaInput();
+  const [desde, setDesde] = useState(hoy);
+  const [hasta, setHasta] = useState(hoy);
   const [stats, setStats] = useState(null);
   const [cargando, setCargando] = useState(!DEMO_MODE);
   const [error, setError] = useState("");
@@ -38,6 +40,14 @@ export default function SalesStats() {
 
   function aplicarPeriodo(event) {
     event.preventDefault();
+    if (desde < hoy || hasta < hoy) {
+      setError("Las fechas no pueden ser anteriores al día actual.");
+      return;
+    }
+    if (hasta < desde) {
+      setError("La fecha final no puede ser anterior a la fecha inicial.");
+      return;
+    }
     cargar({
       ...(desde ? { desde } : {}),
       ...(hasta ? { hasta } : {}),
@@ -112,7 +122,12 @@ export default function SalesStats() {
             id="stats-desde"
             type="date"
             value={desde}
-            onChange={(e) => setDesde(e.target.value)}
+            min={hoy}
+            onChange={(e) => {
+              const nuevaDesde = e.target.value;
+              setDesde(nuevaDesde);
+              if (nuevaDesde && nuevaDesde > hasta) setHasta(nuevaDesde);
+            }}
             className="border border-sage rounded-xl px-3 py-2 text-sm bg-white"
           />
         </div>
@@ -124,6 +139,7 @@ export default function SalesStats() {
             id="stats-hasta"
             type="date"
             value={hasta}
+            min={desde || hoy}
             onChange={(e) => setHasta(e.target.value)}
             className="border border-sage rounded-xl px-3 py-2 text-sm bg-white"
           />
@@ -138,9 +154,9 @@ export default function SalesStats() {
               variant="ghost"
               size="sm"
               onClick={() => {
-                setDesde("");
-                setHasta("");
-                cargar({});
+                setDesde(hoy);
+                setHasta(hoy);
+                cargar({ desde: hoy, hasta: hoy });
               }}
             >
               Limpiar

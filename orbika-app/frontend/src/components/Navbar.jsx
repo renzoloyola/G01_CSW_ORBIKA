@@ -14,6 +14,29 @@ function claseEnlaceNavegacion(activo) {
   }`;
 }
 
+function AvatarPerfil({ fotoUrl, nombre }) {
+  const [imagenFallida, setImagenFallida] = useState(false);
+
+  useEffect(() => {
+    setImagenFallida(false);
+  }, [fotoUrl]);
+
+  return (
+    <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border border-amber/30 bg-amber/15 font-serif font-bold text-amber">
+      {fotoUrl && !imagenFallida ? (
+        <img
+          src={fotoUrl}
+          alt=""
+          className="h-full w-full object-cover"
+          onError={() => setImagenFallida(true)}
+        />
+      ) : (
+        nombre.charAt(0).toUpperCase()
+      )}
+    </span>
+  );
+}
+
 export default function Navbar() {
   const { usuario, perfil, cerrarSesion } = useAuth();
   const { toast } = useToast();
@@ -169,9 +192,7 @@ export default function Navbar() {
 
           {usuario ? (
             <div className="flex items-center gap-2.5 border-l border-white/15 pl-3">
-              <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-amber/30 bg-amber/15 font-serif font-bold text-amber">
-                {nombreUsuario.charAt(0).toUpperCase()}
-              </span>
+              <AvatarPerfil fotoUrl={perfil?.foto_url} nombre={nombreUsuario} />
               <div className="flex min-w-0 flex-col items-start">
                 <Link to="/mi-perfil" className="text-[11px] font-semibold leading-none text-amber hover:underline">Mi perfil</Link>
                 <span className="mt-1 max-w-[120px] truncate text-xs font-semibold text-white">

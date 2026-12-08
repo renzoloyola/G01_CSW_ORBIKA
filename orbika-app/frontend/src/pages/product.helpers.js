@@ -56,6 +56,22 @@ export function calcularAhorro(precioOriginal, precioActual) {
 /**
  * Calcula días restantes de vencimiento respecto a una fecha de referencia.
  */
+export function fechaHoyLima(fechaReferencia = new Date()) {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Lima",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(fechaReferencia);
+}
+
+export function fechaMinimaVencimiento(fechaReferencia = new Date()) {
+  const hoy = fechaHoyLima(fechaReferencia);
+  const fecha = new Date(`${hoy}T00:00:00Z`);
+  fecha.setUTCDate(fecha.getUTCDate() + 1);
+  return fecha.toISOString().slice(0, 10);
+}
+
 export function diasHastaVencimiento(fechaVencimiento, fechaReferencia = new Date()) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(fechaVencimiento || "")) return null;
   const hoy = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Lima", year: "numeric", month: "2-digit", day: "2-digit" }).format(fechaReferencia);

@@ -6,6 +6,7 @@ import {
   cantidadValida,
   diasHastaVencimiento,
   fechaLocal,
+  fechaMinimaVencimiento,
   modalidadesDisponibles,
   serializarFiltros,
   validarUrlFoto,
@@ -42,6 +43,10 @@ describe("helpers de productos", () => {
 
   it("formatea una fecha sin cambiar de día por zona horaria", () => {
     expect(fechaLocal("2026-10-05")).toBe("05/10/2026");
+  });
+
+  it("calcula el mínimo de vencimiento como el día posterior a hoy en Lima", () => {
+    expect(fechaMinimaVencimiento(new Date("2026-12-08T01:30:00.000Z"))).toBe("2026-12-08");
   });
 
   describe("calcularAhorro", () => {

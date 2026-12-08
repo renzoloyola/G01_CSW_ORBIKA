@@ -2,7 +2,7 @@ import { useEffect, useState, useRef } from "react";
 import { useForm } from "react-hook-form";
 import { DEMO_MODE, marketplace, mensajeError } from "../services/marketplace";
 import { Button } from "./ui";
-import { calcularAhorro, calcularEstadoVencimiento, diasHastaVencimiento, validarUrlFoto } from "../pages/product.helpers";
+import { calcularAhorro, calcularEstadoVencimiento, diasHastaVencimiento, fechaMinimaVencimiento, validarUrlFoto } from "../pages/product.helpers";
 
 const campo =
   "w-full border border-gray-300 rounded-xl px-3.5 py-2.5 mt-1 bg-white text-ink text-sm placeholder:text-ink-soft/40 focus:outline-none focus:ring-2 focus:ring-moss/40 focus:border-moss transition-all";
@@ -72,14 +72,13 @@ export default function ProductForm({ initialValues, onSave, submitLabel = "Guar
   const fuenteFoto = vistaPrevia || fotoUrl?.trim() || "";
   const urlFotoValida = validarUrlFoto(fotoUrl);
   const mostrarVistaPrevia = fuenteFoto && (vistaPrevia || urlFotoValida === true);
+  const fechaMinimaVencimientoProducto = fechaMinimaVencimiento();
 
   const ahorro = calcularAhorro(original, actual);
   const vencimiento = fechaVenc ? calcularEstadoVencimiento(fechaVenc) : null;
 
   function autocompletarDatosDemo() {
-    const d = new Date();
-    d.setDate(d.getDate() + 2);
-    const fecha = d.toISOString().slice(0, 10);
+    const fecha = fechaMinimaVencimiento(new Date(Date.now() + 24 * 60 * 60 * 1000));
     const cat = categorias[0]?.id || 1;
 
     setValue("nombre", "Pack de Pan Artesanal de Masa Madre (6 u)");
@@ -276,6 +275,7 @@ export default function ProductForm({ initialValues, onSave, submitLabel = "Guar
             <input
               type="date"
               disabled={editing}
+              min={editing ? undefined : fechaMinimaVencimientoProducto}
               className={campo}
               {...register("fechaVencimiento", {
                 required: "Selecciona una fecha de vencimiento.",
