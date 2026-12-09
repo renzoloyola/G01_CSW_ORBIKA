@@ -397,6 +397,11 @@ export default function Auth({ initialMode = "login" }) {
                             required: rol === "vendedor" ? "El nombre del negocio es obligatorio" : false,
                           })}
                         />
+                        {errorsRegister.nombreNegocio && (
+                          <p role="alert" className="text-terra text-xs mt-1 font-medium">
+                            {errorsRegister.nombreNegocio.message}
+                          </p>
+                        )}
                       </div>
 
                       <div>
@@ -411,6 +416,11 @@ export default function Auth({ initialMode = "login" }) {
                             required: rol === "vendedor" ? "La ubicación es obligatoria" : false,
                           })}
                         />
+                        {errorsRegister.ubicacion && (
+                          <p role="alert" className="text-terra text-xs mt-1 font-medium">
+                            {errorsRegister.ubicacion.message}
+                          </p>
+                        )}
                       </div>
                     </div>
                   )}

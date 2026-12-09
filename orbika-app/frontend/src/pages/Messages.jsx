@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { DEMO_MODE, marketplace, mensajeError } from "../services/marketplace";
 import { useAuth } from "../context/AuthContext";
@@ -18,23 +18,26 @@ export default function Messages() {
   const [conversacionActivaKey, setConversacionActivaKey] = useState(null);
   const [respuesta, setRespuesta] = useState("");
   const [enviando, setEnviando] = useState(false);
+  const solicitudRef = useRef(0);
 
-  const cargar = useCallback(async () => {
+  const cargar = useCallback(async ({ silencioso = false } = {}) => {
     if (DEMO_MODE) return;
-    setCargando(true);
+    const actual = ++solicitudRef.current;
+    if (!silencioso) setCargando(true);
     setError("");
     try {
       const data = await marketplace.listarMensajes();
-      setMensajes(Array.isArray(data) ? data : []);
+      if (actual === solicitudRef.current) setMensajes(Array.isArray(data) ? data : []);
     } catch (err) {
-      setError(mensajeError(err, "No se pudieron cargar tus mensajes."));
+      if (actual === solicitudRef.current) setError(mensajeError(err, "No se pudieron cargar tus mensajes."));
     } finally {
-      setCargando(false);
+      if (actual === solicitudRef.current) setCargando(false);
     }
   }, []);
 
   useEffect(() => {
     cargar();
+    return () => { solicitudRef.current++; };
   }, [cargar]);
 
   const conversaciones = useMemo(() => {
@@ -72,14 +75,15 @@ export default function Messages() {
     if (!conversacionSeleccionada || !respuesta.trim() || enviando || DEMO_MODE) return;
     setEnviando(true);
     try {
+      const soyVendedorDelHilo = conversacionSeleccionada.vendedor_id === perfil?.id;
       await marketplace.enviarMensaje({
         productoId: conversacionSeleccionada.producto_id,
         mensaje: respuesta.trim(),
-        ...(esVendedor ? { compradorId: conversacionSeleccionada.comprador_id } : {}),
+        ...(soyVendedorDelHilo ? { compradorId: conversacionSeleccionada.comprador_id } : {}),
       });
       setRespuesta("");
       toast.success("Mensaje enviado.");
-      await cargar();
+      await cargar({ silencioso: true });
     } catch (err) {
       toast.error(mensajeError(err, "No se pudo enviar el mensaje."));
     } finally {
@@ -141,7 +145,8 @@ export default function Messages() {
             {conversaciones.map((conv) => {
               const activa = conversacionSeleccionada?.key === conv.key;
               const ultimo = conv.mensajes.at(-1);
-              const contraparte = esVendedor
+              const soyVendedorDelHilo = conv.vendedor_id === perfil?.id;
+              const contraparte = soyVendedorDelHilo
                 ? conv.comprador?.nombre || "Comprador"
                 : conv.vendedor?.nombre_negocio || conv.vendedor?.nombre || "Comercio";
 
@@ -165,7 +170,7 @@ export default function Messages() {
                     </Badge>
                   </div>
                   <p className={`text-xs mt-1 truncate ${activa ? "text-sage-pale" : "text-ink-soft"}`}>
-                    {esVendedor ? `Cliente: ${contraparte}` : `Comercio: ${contraparte}`}
+                    {soyVendedorDelHilo ? `Cliente: ${contraparte}` : `Comercio: ${contraparte}`}
                   </p>
                   {ultimo && (
                     <p className={`text-xs mt-1.5 truncate ${activa ? "text-white/90" : "text-ink-soft/80"}`}>
@@ -186,7 +191,7 @@ export default function Messages() {
                     {conversacionSeleccionada.producto?.nombre || `Producto #${conversacionSeleccionada.producto_id}`}
                   </h2>
                   <p className="text-xs text-ink-soft mt-0.5">
-                    {esVendedor
+                    {conversacionSeleccionada.vendedor_id === perfil?.id
                       ? `Conversación con ${conversacionSeleccionada.comprador?.nombre || "Comprador"}`
                       : `Comercio: ${conversacionSeleccionada.vendedor?.nombre_negocio || conversacionSeleccionada.vendedor?.nombre || "Vendedor"}`}
                   </p>

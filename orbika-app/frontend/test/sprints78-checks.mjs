@@ -10,10 +10,10 @@ export async function comprobarSprints78({ origin, setup, login, root }) {
   const impacto = await setup(origin);
   try {
     await impacto.page.goto(`${origin}/impacto`);
-    await impacto.page.getByRole("heading", { name: "El impacto de ÓrbiKa", exact: true }).waitFor();
+    await impacto.page.getByRole("heading", { name: "Lo bueno no se desperdicia. Se rescata.", exact: true }).waitFor();
     await impacto.page.locator("main article").nth(0).getByText("2", { exact: true }).waitFor();
     await impacto.page.locator("main article").nth(1).getByText("3", { exact: true }).waitFor();
-    await impacto.page.getByText(/unidades tienen peso histórico/).waitFor();
+    await impacto.page.getByText(/con peso histórico/).waitFor();
     await impacto.page.screenshot({ path: path.join(output, "impacto.png"), fullPage: true });
     casos.push("Resumen público de pedidos completados y cobertura de snapshots");
     assert.deepEqual(impacto.errors, []);

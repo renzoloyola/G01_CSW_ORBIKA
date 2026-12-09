@@ -66,16 +66,16 @@ export default function OrderCard({ pedido, rol, onRefresh }) {
   const mostrarContador = !esVendedor && estadosPendientesDeRecojo.includes(pedido.estado)
     && Number.isFinite(fechaExpiracionMs);
   const [ahora, setAhora] = useState(Date.now());
-  const actualizacionDeVencimiento = useRef(false);
+  const ultimoReintentoVencimiento = useRef(0);
 
   useEffect(() => {
     if (!mostrarContador) return undefined;
-    actualizacionDeVencimiento.current = false;
+    ultimoReintentoVencimiento.current = 0;
     const actualizarContador = () => {
       const tiempoActual = Date.now();
       setAhora(tiempoActual);
-      if (tiempoActual >= fechaExpiracionMs && !actualizacionDeVencimiento.current) {
-        actualizacionDeVencimiento.current = true;
+      if (tiempoActual >= fechaExpiracionMs && tiempoActual - ultimoReintentoVencimiento.current >= 15000) {
+        ultimoReintentoVencimiento.current = tiempoActual;
         Promise.resolve(onRefresh?.()).catch(() => {});
       }
     };
@@ -104,6 +104,7 @@ export default function OrderCard({ pedido, rol, onRefresh }) {
           <p className="text-xs text-ink-soft">
             Solicitado el{" "}
             {new Date(pedido.fecha_creacion).toLocaleDateString("es-PE", {
+              timeZone: "America/Lima",
               day: "2-digit",
               month: "long",
               year: "numeric",

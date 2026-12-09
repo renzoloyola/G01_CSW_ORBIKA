@@ -28,11 +28,17 @@ describe("validación de productos", () => {
   it.each([
     [{ ...base, precioActual: 21 }, "precio"],
     [{ ...base, stock: 0 }, "stock"],
+    [{ ...base, pesoUnidadKg: 0.004 }, "peso"],
     [{ ...base, fechaVencimiento: "2026-10-02" }, "vencimiento"],
     [{ ...base, fechaVencimiento: "2026-10-03" }, "vencimiento"],
     [{ ...base, modalidadEntrega: "dron" }, "modalidad"],
   ])("rechaza reglas inválidas", (input, fragmento) => {
     expect(() => validarProductoNuevo(input, "2026-10-03")).toThrow(fragmento);
+  });
+
+  it("rechaza coerción implícita de null o vacío al editar stock", () => {
+    expect(() => validarEdicionProducto({ stock: null }, "2026-10-03")).toThrow("stock");
+    expect(() => validarEdicionProducto({ stock: "" }, "2026-10-03")).toThrow("stock");
   });
 
   it("rechaza columnas internas durante una edición", () => {

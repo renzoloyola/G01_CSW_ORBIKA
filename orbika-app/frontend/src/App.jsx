@@ -50,9 +50,9 @@ export default function App() {
           <Route path="/recuperar-contrasena" element={<RecoverPassword />} />
           <Route path="/actualizar-contrasena" element={<UpdatePassword />} />
           <Route path="/mi-perfil" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
-          <Route path="/mis-favoritos" element={<ProtectedRoute><Favorites /></ProtectedRoute>} />
-          <Route path="/mensajes" element={<ProtectedRoute><Messages /></ProtectedRoute>} />
-          <Route path="/plan-premium" element={<ProtectedRoute><PremiumPlan /></ProtectedRoute>} />
+          <Route path="/mis-favoritos" element={<ProtectedRoute rolRequerido={["comprador", "vendedor"]}><Favorites /></ProtectedRoute>} />
+          <Route path="/mensajes" element={<ProtectedRoute rolRequerido={["comprador", "vendedor"]}><Messages /></ProtectedRoute>} />
+          <Route path="/plan-premium" element={<ProtectedRoute rolRequerido={["comprador", "vendedor"]}><PremiumPlan /></ProtectedRoute>} />
           <Route path="/estadisticas" element={<ProtectedRoute rolRequerido="vendedor"><SalesStats /></ProtectedRoute>} />
           <Route path="/impacto" element={<Impact />} />
           <Route path="/administracion" element={<ProtectedRoute rolRequerido="administrador"><AdminPanel /></ProtectedRoute>} />
@@ -75,7 +75,7 @@ export default function App() {
           <Route
             path="/mis-pedidos"
             element={
-              <ProtectedRoute>
+              <ProtectedRoute rolRequerido={["comprador", "vendedor"]}>
                 <MyOrders />
               </ProtectedRoute>
             }

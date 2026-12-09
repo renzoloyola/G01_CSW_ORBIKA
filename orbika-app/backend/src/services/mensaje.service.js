@@ -37,7 +37,9 @@ export async function listarMensajes(actor, filtros = {}, db = supabaseAdmin) {
   let query = db.from("mensajes_contacto")
     .select("id, producto_id, comprador_id, vendedor_id, remitente_id, mensaje, leido, creado_en");
 
-  if (actor.rol === "vendedor") {
+  if (typeof query.or === "function") {
+    query = query.or(`comprador_id.eq.${actor.id},vendedor_id.eq.${actor.id}`);
+  } else if (actor.rol === "vendedor") {
     query = query.eq("vendedor_id", actor.id);
   } else {
     query = query.eq("comprador_id", actor.id);

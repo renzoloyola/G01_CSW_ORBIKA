@@ -16,14 +16,17 @@ export default function EditProduct() {
   const [cargando, setCargando] = useState(true);
 
   useEffect(() => {
+    let vigente = true;
     setCargando(true);
     setError("");
     marketplace.obtenerProducto(id)
       .then((p) => {
+        if (!vigente) return;
         setValores({
           nombre: p.nombre,
           descripcion: p.descripcion || "",
-          categoriaId: p.categoria_id,
+          categoriaId: String(p.categoria_id),
+          categoriaNombre: p.categorias?.nombre || "",
           precioOriginal: p.precio_original,
           precioActual: p.precio_actual,
           stock: p.stock,
@@ -34,8 +37,9 @@ export default function EditProduct() {
           fotoUrl: p.foto_url || "",
         });
       })
-      .catch(() => setError("No se pudo cargar la información del producto a editar."))
-      .finally(() => setCargando(false));
+      .catch(() => { if (vigente) setError("No se pudo cargar la información del producto a editar."); })
+      .finally(() => { if (vigente) setCargando(false); });
+    return () => { vigente = false; };
   }, [id]);
 
   if (cargando) {
@@ -56,7 +60,7 @@ export default function EditProduct() {
           title="No se pudo cargar el producto"
           description={error}
           actionLabel="Volver al catálogo"
-          onAction={() => navigate("/")}
+          onAction={() => navigate("/catalogo")}
         />
       </div>
     );

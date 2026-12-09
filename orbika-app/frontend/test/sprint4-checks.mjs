@@ -75,12 +75,19 @@ export async function comprobarSprint4({ origin, setup, login, producto, root })
     assert.equal(await page.locator("#cantidad-input").getAttribute("max"), "3");
   });
   await scenario("Doble clic, cantidad y referencia bloqueadas mientras se confirma", async ({ page, state }) => {
-    state.catalogo = [{ ...producto, modalidad_entrega: "ambas" }];
+    state.catalogo = [{
+      ...producto,
+      modalidad_entrega: "ambas",
+      perfiles: { ...producto.perfiles, ubicacion_coordenadas_configuradas: true },
+    }];
     await page.reload();
     await page.locator("#cantidad-input").fill("2");
     await page.locator("#modalidad-select").selectOption("coordinada");
     const referencia = page.getByPlaceholder("Ej. Calle San Martín 450, cerca al mercado central");
     await referencia.fill("Referencia de prueba");
+    await page.getByLabel("Mapa para seleccionar la ubicación", { exact: true }).click({ position: { x: 120, y: 120 } });
+    await page.getByRole("button", { name: "Confirmar este punto", exact: true }).click();
+    await page.getByLabel(/Acepto que las coordenadas del comercio y de entrega se envíen a OSRM/).check();
     await buy(page).click();
     state.holdCompra = true;
     // Ambos eventos se emiten en el mismo cuadro, antes del siguiente render.

@@ -81,11 +81,7 @@ export default function Impact() {
   async function generarReportePeriodo(event) {
     if (event) event.preventDefault();
     if (DEMO_MODE || cargandoReporte) return;
-    if (desde < hoy || hasta < hoy) {
-      setErrorReporte("Las fechas no pueden ser anteriores al día actual.");
-      return;
-    }
-    if (hasta < desde) {
+    if (desde && hasta && hasta < desde) {
       setErrorReporte("La fecha final no puede ser anterior a la fecha inicial.");
       return;
     }
@@ -327,11 +323,11 @@ export default function Impact() {
                     id="impacto-desde"
                     type="date"
                     value={desde}
-                    min={hoy}
+                    max={hoy}
                     onChange={(e) => {
                       const nuevaDesde = e.target.value;
                       setDesde(nuevaDesde);
-                      if (nuevaDesde && nuevaDesde > hasta) setHasta(nuevaDesde);
+                      if (nuevaDesde && hasta && nuevaDesde > hasta) setHasta(nuevaDesde);
                     }}
                     className="min-h-12 w-full rounded-2xl border border-sage/60 bg-white px-4 py-3 text-sm text-ink outline-none transition hover:border-sage focus:border-moss focus:ring-4 focus:ring-moss/10"
                   />
@@ -344,7 +340,8 @@ export default function Impact() {
                     id="impacto-hasta"
                     type="date"
                     value={hasta}
-                    min={desde || hoy}
+                    min={desde || undefined}
+                    max={hoy}
                     onChange={(e) => setHasta(e.target.value)}
                     className="min-h-12 w-full rounded-2xl border border-sage/60 bg-white px-4 py-3 text-sm text-ink outline-none transition hover:border-sage focus:border-moss focus:ring-4 focus:ring-moss/10"
                   />

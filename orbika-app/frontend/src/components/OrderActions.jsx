@@ -12,6 +12,13 @@ const ETIQUETAS = {
   completado: "Confirmar recepción",
 };
 
+const NOMBRES_ESTADO = {
+  preparando: "En preparación",
+  listo_para_entrega: "Listo para entrega",
+  entregado: "Entregado",
+  completado: "Completado",
+};
+
 export default function OrderActions({ pedido, rol, onDone }) {
   const calificacion = Array.isArray(pedido.calificaciones) ? pedido.calificaciones[0] : pedido.calificaciones;
   const acciones = accionesPermitidas(rol, pedido.estado).filter(a => a !== "calificar" || !calificacion);
@@ -32,7 +39,7 @@ export default function OrderActions({ pedido, rol, onDone }) {
     setOcupado(true);
     try {
       await api.patch(`/pedidos/${pedido.id}/estado`, { estado: nuevoEstado });
-      toast.success(`Pedido N.° ${pedido.id} marcado como "${nuevoEstado}".`);
+      toast.success(`Pedido N.° ${pedido.id} marcado como "${NOMBRES_ESTADO[nuevoEstado] || nuevoEstado}".`);
       await onDone();
     } catch (err) {
       const msg = err.response?.data?.error || "No se pudo actualizar el estado del pedido.";
@@ -128,7 +135,12 @@ export default function OrderActions({ pedido, rol, onDone }) {
             size="sm"
             variant="amber"
             disabled={ocupado}
-            onClick={() => setModalCalificarAbierto(true)}
+            onClick={() => {
+              setPuntaje(5);
+              setComentario("");
+              setError("");
+              setModalCalificarAbierto(true);
+            }}
             icon={
               <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor">
                 <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
@@ -164,7 +176,13 @@ export default function OrderActions({ pedido, rol, onDone }) {
       {/* Modal Accesible de Calificación */}
       <Modal
         isOpen={modalCalificarAbierto}
-        onClose={() => { if (!bloqueo.current) setModalCalificarAbierto(false); }}
+        onClose={() => {
+          if (!bloqueo.current) {
+            setModalCalificarAbierto(false);
+            setPuntaje(5);
+            setComentario("");
+          }
+        }}
         title="Calificar experiencia de compra"
         description={`Cuéntanos cómo fue tu experiencia con el pedido N.° ${pedido.id}.`}
       >
@@ -217,7 +235,11 @@ export default function OrderActions({ pedido, rol, onDone }) {
           <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-3 pt-3 border-t border-sage/20">
             <Button
               variant="secondary"
-              onClick={() => setModalCalificarAbierto(false)}
+              onClick={() => {
+                setModalCalificarAbierto(false);
+                setPuntaje(5);
+                setComentario("");
+              }}
               disabled={ocupado}
             >
               Cerrar

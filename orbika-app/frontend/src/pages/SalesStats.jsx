@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { DEMO_MODE, marketplace, mensajeError } from "../services/marketplace";
 import { Button, StatePanel } from "../components/ui";
@@ -14,37 +14,38 @@ const formatoMoneda = new Intl.NumberFormat("es-PE", {
 export default function SalesStats() {
   usePageTitle("Estadísticas de ventas");
   const hoy = fechaLimaInput();
-  const [desde, setDesde] = useState(hoy);
-  const [hasta, setHasta] = useState(hoy);
+  const [desde, setDesde] = useState("");
+  const [hasta, setHasta] = useState("");
   const [stats, setStats] = useState(null);
   const [cargando, setCargando] = useState(!DEMO_MODE);
   const [error, setError] = useState("");
+  const solicitudRef = useRef(0);
 
   const cargar = useCallback(async (filtros = {}) => {
     if (DEMO_MODE) return;
+    const actual = ++solicitudRef.current;
     setCargando(true);
     setError("");
     try {
       const data = await marketplace.obtenerEstadisticasVentas(filtros);
-      setStats(data);
+      if (actual === solicitudRef.current) setStats(data);
     } catch (err) {
-      setError(mensajeError(err, "No se pudieron cargar las estadísticas de ventas."));
+      if (actual === solicitudRef.current) {
+        setError(mensajeError(err, "No se pudieron cargar las estadísticas de ventas."));
+      }
     } finally {
-      setCargando(false);
+      if (actual === solicitudRef.current) setCargando(false);
     }
   }, []);
 
   useEffect(() => {
     cargar();
+    return () => { solicitudRef.current++; };
   }, [cargar]);
 
   function aplicarPeriodo(event) {
     event.preventDefault();
-    if (desde < hoy || hasta < hoy) {
-      setError("Las fechas no pueden ser anteriores al día actual.");
-      return;
-    }
-    if (hasta < desde) {
+    if (desde && hasta && hasta < desde) {
       setError("La fecha final no puede ser anterior a la fecha inicial.");
       return;
     }
@@ -122,11 +123,11 @@ export default function SalesStats() {
             id="stats-desde"
             type="date"
             value={desde}
-            min={hoy}
+            max={hoy}
             onChange={(e) => {
               const nuevaDesde = e.target.value;
               setDesde(nuevaDesde);
-              if (nuevaDesde && nuevaDesde > hasta) setHasta(nuevaDesde);
+              if (nuevaDesde && hasta && nuevaDesde > hasta) setHasta(nuevaDesde);
             }}
             className="border border-sage rounded-xl px-3 py-2 text-sm bg-white"
           />
@@ -139,13 +140,14 @@ export default function SalesStats() {
             id="stats-hasta"
             type="date"
             value={hasta}
-            min={desde || hoy}
+            min={desde || undefined}
+            max={hoy}
             onChange={(e) => setHasta(e.target.value)}
             className="border border-sage rounded-xl px-3 py-2 text-sm bg-white"
           />
         </div>
         <div className="flex gap-2">
-          <Button type="submit" size="sm">
+          <Button type="submit" size="sm" disabled={DEMO_MODE}>
             Filtrar período
           </Button>
           {(desde || hasta) && (
@@ -154,9 +156,9 @@ export default function SalesStats() {
               variant="ghost"
               size="sm"
               onClick={() => {
-                setDesde(hoy);
-                setHasta(hoy);
-                cargar({ desde: hoy, hasta: hoy });
+                setDesde("");
+                setHasta("");
+                cargar();
               }}
             >
               Limpiar
@@ -164,6 +166,14 @@ export default function SalesStats() {
           )}
         </div>
       </form>
+
+      {DEMO_MODE && (
+        <StatePanel
+          type="info"
+          title="Estadísticas disponibles en el entorno real"
+          description="La demostración usa datos ficticios de solo lectura y no calcula analíticas de ventas."
+        />
+      )}
 
       {cargando && (
         <div role="status" className="py-16 text-center text-ink-soft">

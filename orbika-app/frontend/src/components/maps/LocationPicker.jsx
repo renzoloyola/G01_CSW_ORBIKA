@@ -27,6 +27,8 @@ export default function LocationPicker({
   const contenedorMapa = useRef(null);
   const mapaRef = useRef(null);
   const marcadorRef = useRef(null);
+  const disabledRef = useRef(disabled);
+  const abortBusquedaRef = useRef(null);
   const [pinBorrador, setPinBorrador] = useState(selectedPosition);
   const [nombreBorrador, setNombreBorrador] = useState("");
   const [consulta, setConsulta] = useState(initialQuery);
@@ -34,6 +36,14 @@ export default function LocationPicker({
   const [aceptaBusqueda, setAceptaBusqueda] = useState(false);
   const [buscando, setBuscando] = useState(false);
   const [errorBusqueda, setErrorBusqueda] = useState("");
+
+  useEffect(() => {
+    disabledRef.current = disabled;
+  }, [disabled]);
+
+  useEffect(() => () => {
+    abortBusquedaRef.current?.abort();
+  }, []);
 
   useEffect(() => {
     if (!contenedorMapa.current) return undefined;
@@ -46,6 +56,7 @@ export default function LocationPicker({
       marcadorRef.current = actualizarMarcador(mapa, null, selectedPosition);
     }
     mapa.on("click", (evento) => {
+      if (disabledRef.current) return;
       const posicion = { lat: evento.latlng.lat, lng: evento.latlng.lng };
       marcadorRef.current = actualizarMarcador(mapa, marcadorRef.current, posicion);
       setPinBorrador(posicion);
@@ -88,7 +99,8 @@ export default function LocationPicker({
   }, [resetKey]);
 
   async function buscarDireccion(event) {
-    event.preventDefault();
+    event?.preventDefault?.();
+    if (disabled) return;
     const termino = consulta.trim();
     if (!aceptaBusqueda) {
       setErrorBusqueda("Acepta el envío de la consulta a OpenStreetMap para buscar la dirección.");
@@ -98,6 +110,9 @@ export default function LocationPicker({
       setErrorBusqueda("Escribe una dirección o referencia para buscar.");
       return;
     }
+    abortBusquedaRef.current?.abort();
+    const controlador = new AbortController();
+    abortBusquedaRef.current = controlador;
     setBuscando(true);
     setErrorBusqueda("");
     setResultados([]);
@@ -111,6 +126,7 @@ export default function LocationPicker({
       });
       const respuesta = await fetch(`https://nominatim.openstreetmap.org/search?${parametros}`, {
         headers: { "Accept-Language": "es" },
+        signal: controlador.signal,
       });
       if (!respuesta.ok) throw new Error("El buscador de direcciones no está disponible.");
       const lugares = await respuesta.json();
@@ -122,9 +138,13 @@ export default function LocationPicker({
       }
       setResultados(validos);
     } catch (error) {
-      setErrorBusqueda(error.message || "No se pudo buscar la dirección. Inténtalo nuevamente.");
+      if (error.name !== "AbortError") {
+        setErrorBusqueda(error.message || "No se pudo buscar la dirección. Inténtalo nuevamente.");
+      }
     } finally {
-      setBuscando(false);
+      if (abortBusquedaRef.current === controlador) {
+        setBuscando(false);
+      }
     }
   }
 
@@ -152,7 +172,7 @@ export default function LocationPicker({
         </p>
       </div>
 
-      <form onSubmit={buscarDireccion} className="space-y-2">
+      <div className="space-y-2">
         <label className="block text-xs font-semibold text-forest-deep" htmlFor="mapa-busqueda-direccion">
           Buscar dirección en Tacna
         </label>
@@ -161,13 +181,20 @@ export default function LocationPicker({
             id="mapa-busqueda-direccion"
             value={consulta}
             onChange={(event) => setConsulta(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                buscarDireccion(event);
+              }
+            }}
             maxLength={200}
             disabled={disabled || buscando}
             placeholder="Ej. Av. San Martín 450"
             className="min-w-0 flex-1 rounded-xl border border-sage bg-white px-3 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-moss/40"
           />
           <button
-            type="submit"
+            type="button"
+            onClick={buscarDireccion}
             disabled={disabled || buscando || !aceptaBusqueda}
             className="rounded-xl border border-forest/20 bg-card px-4 py-2 text-sm font-bold text-forest-deep transition hover:bg-sage/30 disabled:cursor-not-allowed disabled:opacity-50"
           >
@@ -187,7 +214,7 @@ export default function LocationPicker({
             No incluyas datos personales innecesarios.
           </span>
         </label>
-      </form>
+      </div>
 
       {resultados.length > 0 && (
         <ul className="space-y-1" aria-label="Resultados de búsqueda">

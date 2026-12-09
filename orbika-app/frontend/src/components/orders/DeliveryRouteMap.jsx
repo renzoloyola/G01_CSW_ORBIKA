@@ -27,6 +27,11 @@ export default function DeliveryRouteMap({ pedido }) {
   const consentimientoGuardado = Boolean(pedido.mapa_consentido_at);
 
   useEffect(() => {
+    setRuta(null);
+    setError("");
+  }, [ubicaciones?.origen.lat, ubicaciones?.origen.lng, ubicaciones?.destino.lat, ubicaciones?.destino.lng]);
+
+  useEffect(() => {
     if (!abierto || !ubicaciones || !consentimientoGuardado || ruta || error) return undefined;
     const controlador = new AbortController();
     let vigente = true;

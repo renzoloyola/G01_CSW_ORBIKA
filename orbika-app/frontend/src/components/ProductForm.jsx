@@ -61,9 +61,18 @@ export default function ProductForm({ initialValues, onSave, submitLabel = "Guar
   }, [initialValues, reset]);
 
   useEffect(() => {
-    marketplace.listarCategorias().then(setCategorias)
-      .catch((err) => setError(mensajeError(err, "No se pudieron cargar las categorías.")));
+    let vigente = true;
+    marketplace.listarCategorias()
+      .then((datos) => { if (vigente) setCategorias(datos); })
+      .catch((err) => { if (vigente) setError(mensajeError(err, "No se pudieron cargar las categorías.")); });
+    return () => { vigente = false; };
   }, []);
+
+  useEffect(() => {
+    if (initialValues?.categoriaId != null && categorias.length > 0) {
+      setValue("categoriaId", String(initialValues.categoriaId));
+    }
+  }, [categorias, initialValues?.categoriaId, setValue]);
 
   const original = watch("precioOriginal");
   const actual = watch("precioActual");
@@ -201,6 +210,12 @@ export default function ProductForm({ initialValues, onSave, submitLabel = "Guar
             {...register("categoriaId", { required: "Selecciona una categoría" })}
           >
             <option value="">Selecciona una categoría</option>
+            {editing && initialValues?.categoriaId != null
+              && !categorias.some((c) => String(c.id) === String(initialValues.categoriaId)) && (
+                <option value={String(initialValues.categoriaId)}>
+                  {initialValues.categoriaNombre || `Categoría #${initialValues.categoriaId}`}
+                </option>
+              )}
             {categorias.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.nombre}
@@ -228,8 +243,14 @@ export default function ProductForm({ initialValues, onSave, submitLabel = "Guar
               step="0.01"
               placeholder="0.00"
               className={campo}
-              {...register("precioOriginal", { required: true, min: 0.01 })}
+              {...register("precioOriginal", {
+                required: "El precio original es obligatorio.",
+                min: { value: 0.01, message: "Debe ser mayor o igual a S/ 0.01." },
+              })}
             />
+            {errors.precioOriginal && (
+              <p role="alert" className="text-terra text-xs mt-1 font-medium">{errors.precioOriginal.message}</p>
+            )}
           </div>
 
           <div>
@@ -240,8 +261,20 @@ export default function ProductForm({ initialValues, onSave, submitLabel = "Guar
               step="0.01"
               placeholder="0.00"
               className={campo}
-              {...register("precioActual", { required: true, min: 0.01 })}
+              {...register("precioActual", {
+                required: "El precio con descuento es obligatorio.",
+                min: { value: 0.01, message: "Debe ser mayor o igual a S/ 0.01." },
+                validate: (value) => {
+                  const orig = Number(original);
+                  const act = Number(value);
+                  return !Number.isFinite(orig) || orig <= 0 || act <= orig
+                    || "El precio actual no puede superar el precio original.";
+                },
+              })}
             />
+            {errors.precioActual && (
+              <p role="alert" className="text-terra text-xs mt-1 font-medium">{errors.precioActual.message}</p>
+            )}
           </div>
         </div>
 
@@ -266,8 +299,14 @@ export default function ProductForm({ initialValues, onSave, submitLabel = "Guar
               step="1"
               placeholder="1"
               className={campo}
-              {...register("stock", { required: true, min: editing ? 0 : 1 })}
+              {...register("stock", {
+                required: "Indica el stock disponible.",
+                min: { value: editing ? 0 : 1, message: editing ? "El stock no puede ser negativo." : "Debe haber al menos 1 unidad." },
+              })}
             />
+            {errors.stock && (
+              <p role="alert" className="text-terra text-xs mt-1 font-medium">{errors.stock.message}</p>
+            )}
           </div>
 
           <div>
@@ -310,17 +349,23 @@ export default function ProductForm({ initialValues, onSave, submitLabel = "Guar
             <input
               className={campo}
               placeholder="Ej. Pocollay / Cercado"
-              {...register("zona", { required: true })}
+              {...register("zona", { required: "La zona o distrito es obligatoria." })}
             />
+            {errors.zona && (
+              <p role="alert" className="text-terra text-xs mt-1 font-medium">{errors.zona.message}</p>
+            )}
           </div>
 
           <div>
             <label className={etiqueta}>Modalidad de entrega *</label>
-            <select className={campo} {...register("modalidadEntrega", { required: true })}>
+            <select className={campo} {...register("modalidadEntrega", { required: "Selecciona una modalidad de entrega." })}>
               <option value="recojo">Solo recojo en tienda</option>
               <option value="coordinada">Solo entrega coordinada</option>
               <option value="ambas">Ambas modalidades (recojo o coordinada)</option>
             </select>
+            {errors.modalidadEntrega && (
+              <p role="alert" className="text-terra text-xs mt-1 font-medium">{errors.modalidadEntrega.message}</p>
+            )}
           </div>
         </div>
 
@@ -328,13 +373,23 @@ export default function ProductForm({ initialValues, onSave, submitLabel = "Guar
           <label className={etiqueta}>Peso referencial por unidad (kg opcional)</label>
           <input
             type="number"
-            min="0"
+            min="0.01"
             step="0.01"
             placeholder="Ej. 0.5"
             className={campo}
             disabled={editing}
-            {...register("pesoUnidadKg")}
+            {...register("pesoUnidadKg", {
+              validate: (value) => {
+                if (editing || value === "" || value == null) return true;
+                const num = Number(value);
+                return (Number.isFinite(num) && num >= 0.01 && num <= 9999.99)
+                  || "El peso debe estar entre 0.01 y 9999.99 kg.";
+              },
+            })}
           />
+          {errors.pesoUnidadKg && (
+            <p role="alert" className="text-terra text-xs mt-1 font-medium">{errors.pesoUnidadKg.message}</p>
+          )}
         </div>
       </div>
 
@@ -374,7 +429,11 @@ export default function ProductForm({ initialValues, onSave, submitLabel = "Guar
             {(fotoUrl || vistaPrevia) && (
               <button
                 type="button"
-                onClick={() => { setValue("fotoUrl", ""); setArchivoFoto(null); }}
+                onClick={() => {
+                  setValue("fotoUrl", "");
+                  setArchivoFoto(null);
+                  if (fileInputRef.current) fileInputRef.current.value = "";
+                }}
                 className="text-xs text-terra hover:underline px-2 py-1 font-medium cursor-pointer"
               >
                 Quitar fotografía

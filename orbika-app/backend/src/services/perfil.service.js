@@ -40,6 +40,9 @@ export async function actualizarPerfil(actor, input, db = supabaseAdmin) {
     }
     if (campo === "telefono" && cambios[campo] && !/^[+\d\s()-]{6,30}$/.test(cambios[campo])) throw datoInvalido("El teléfono no es válido.");
   }
+  if (incluyeLatitud && ((cambios.ubicacion_latitud === null) !== (cambios.ubicacion_longitud === null))) {
+    throw datoInvalido("Debes indicar ambas coordenadas del negocio o limpiar ambas.");
+  }
   const { data, error } = await db.from("perfiles").update(cambios).eq("id", actor.id).eq("rol", actor.rol).select().single();
   if (error) {
     const detalleError = `${error.message || ""} ${error.details || ""}`;

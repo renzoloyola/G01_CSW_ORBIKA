@@ -41,9 +41,9 @@ export async function crearPedido(actor, input, db = supabaseAdmin) {
     p_producto_id: datos.productoId, p_comprador_id: actor.id, p_cantidad: datos.cantidad,
     p_modalidad_entrega: datos.modalidadEntrega, p_referencia_entrega: datos.referenciaEntrega,
     p_clave_idempotencia: datos.claveIdempotencia,
-    ...(datos.metodoPago ? {
-      p_metodo_pago: datos.metodoPago,
-      p_fecha_recojo: datos.fechaRecojo,
+    ...(datos.metodoPago || datos.modalidadEntrega === "coordinada" ? {
+      p_metodo_pago: datos.metodoPago || "efectivo",
+      p_fecha_recojo: datos.fechaRecojo || new Date(Date.now() + 60 * 60 * 1000).toISOString(),
     } : {}),
     ...(datos.modalidadEntrega === "coordinada" ? {
       p_destino_latitud: datos.destinoLatitud,
@@ -201,6 +201,12 @@ function parsearFechaEstadistica(valor, finDeDia = false) {
     throw new AppError(400, "VALIDATION_ERROR", "El filtro de fecha no es válido.");
   }
   const limpio = valor.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(limpio)) {
+    const check = new Date(`${limpio}T00:00:00Z`);
+    if (Number.isNaN(check.getTime()) || check.toISOString().slice(0, 10) !== limpio) {
+      throw new AppError(400, "VALIDATION_ERROR", "El filtro de fecha no es válido.");
+    }
+  }
   const iso = /^\d{4}-\d{2}-\d{2}$/.test(limpio)
     ? `${limpio}T${finDeDia ? "23:59:59.999" : "00:00:00.000"}-05:00`
     : limpio;

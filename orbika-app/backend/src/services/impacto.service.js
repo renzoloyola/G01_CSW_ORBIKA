@@ -7,6 +7,12 @@ function parsearFechaFiltro(valor, finDeDia = false) {
     throw new AppError(400, "VALIDATION_ERROR", "El filtro de fecha no es válido.");
   }
   const limpio = valor.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(limpio)) {
+    const check = new Date(`${limpio}T00:00:00Z`);
+    if (Number.isNaN(check.getTime()) || check.toISOString().slice(0, 10) !== limpio) {
+      throw new AppError(400, "VALIDATION_ERROR", "El filtro de fecha no es una fecha válida.");
+    }
+  }
   const iso = /^\d{4}-\d{2}-\d{2}$/.test(limpio)
     ? `${limpio}T${finDeDia ? "23:59:59.999" : "00:00:00.000"}-05:00`
     : limpio;

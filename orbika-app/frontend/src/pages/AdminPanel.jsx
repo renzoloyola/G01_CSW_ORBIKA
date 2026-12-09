@@ -75,6 +75,9 @@ export default function AdminPanel() {
   }, [datos, busqueda]);
 
   function seleccionarPestana(seccion) {
+    setDatos([]);
+    setCargando(true);
+    setError("");
     setSearchParams((actuales) => {
       const nuevos = new URLSearchParams(actuales);
       nuevos.set("seccion", seccion);
@@ -84,6 +87,7 @@ export default function AdminPanel() {
   }
 
   async function cambiarEstado(cuenta, activo) {
+    if (ocupado) return;
     setOcupado(true);
     try {
       await api.patch(`/admin/cuentas/${cuenta.id}/estado`, { activo });

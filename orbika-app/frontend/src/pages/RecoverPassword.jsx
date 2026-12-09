@@ -6,7 +6,7 @@ import { useToast } from "../context/ToastContext";
 import { Button } from "../components/ui";
 
 export default function RecoverPassword() {
-  const { register, handleSubmit } = useForm();
+  const { register, handleSubmit, formState: { errors } } = useForm();
   const { recuperarContrasena } = useAuth();
   const { toast } = useToast();
   const [mensaje, setMensaje] = useState("");
@@ -54,8 +54,13 @@ export default function RecoverPassword() {
               type="email"
               placeholder="tu@correo.com"
               className="w-full border border-gray-300 rounded-xl px-3.5 py-2.5 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-moss/40 focus:border-moss"
-              {...register("correo", { required: true })}
+              {...register("correo", { required: "Ingresa tu correo electrónico registrado." })}
             />
+            {errors.correo && (
+              <p role="alert" className="text-terra text-xs mt-1 font-medium">
+                {errors.correo.message}
+              </p>
+            )}
           </div>
 
           <div className="pt-2">

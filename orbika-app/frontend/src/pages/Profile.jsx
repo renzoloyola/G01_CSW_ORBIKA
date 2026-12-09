@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { DEMO_MODE, mensajeError } from "../services/marketplace";
@@ -40,11 +40,22 @@ function ProfileForm({ perfil, guardar }) {
   );
   const [ocupado, setOcupado] = useState(false);
   const [foto, setFoto] = useState(null);
+  const [vistaPreviaFoto, setVistaPreviaFoto] = useState("");
   const [fotoUrl, setFotoUrl] = useState(perfil.foto_url || "");
+  const inputFotoRef = useRef(null);
   const enviando = useRef(false);
   const [error, setError] = useState("");
   const [exito, setExito] = useState(false);
   const esVendedor = perfil.rol === "vendedor";
+  const esAdministrador = perfil.rol === "administrador";
+  const fotoMostrada = vistaPreviaFoto || fotoUrl;
+
+  useEffect(() => {
+    if (!foto) { setVistaPreviaFoto(""); return undefined; }
+    const urlLocal = URL.createObjectURL(foto);
+    setVistaPreviaFoto(urlLocal);
+    return () => URL.revokeObjectURL(urlLocal);
+  }, [foto]);
   async function enviar(event) {
     event.preventDefault();
     if (enviando.current || DEMO_MODE) return;
@@ -54,6 +65,7 @@ function ProfileForm({ perfil, guardar }) {
       if (foto) {
         const { data } = await api.post("/perfil/foto", foto, { headers: { "Content-Type": foto.type }, timeout: 30000 });
         url = data.url; setFotoUrl(url); setFoto(null);
+        if (inputFotoRef.current) inputFotoRef.current.value = "";
       }
       const datosActualizacion = { ...datos, foto_url: url || null };
       if (esVendedor) {
@@ -107,8 +119,8 @@ function ProfileForm({ perfil, guardar }) {
               <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-amber">Tu cuenta ÓrbiKa</p>
               <div className="mt-6 flex items-center gap-4">
                 <div className="relative shrink-0">
-                  {fotoUrl ? (
-                    <img src={fotoUrl} alt="" className="h-16 w-16 rounded-[1.35rem] border-2 border-amber/70 object-cover shadow-lg" />
+                  {fotoMostrada ? (
+                    <img src={fotoMostrada} alt="Foto de perfil" className="h-16 w-16 rounded-[1.35rem] border-2 border-amber/70 object-cover shadow-lg" />
                   ) : (
                     <span className="flex h-16 w-16 items-center justify-center rounded-[1.35rem] border-2 border-amber/70 bg-amber text-xl font-bold text-forest-deep shadow-lg">
                       {iniciales(datos.nombre)}
@@ -121,7 +133,7 @@ function ProfileForm({ perfil, guardar }) {
                     {datos.nombre || "Tu nombre"}
                   </h2>
                   <span className="mt-2 inline-flex rounded-full border border-white/15 bg-white/10 px-2.5 py-1 text-[10px] font-semibold capitalize text-paper-warm">
-                    {esVendedor ? "Negocio local" : "Comprador"}
+                    {esAdministrador ? "Administrador" : esVendedor ? "Negocio local" : "Comprador"}
                   </span>
                 </div>
               </div>
@@ -197,8 +209,8 @@ function ProfileForm({ perfil, guardar }) {
                 </span>
               </div>
               <div className="flex min-w-0 items-center gap-3 sm:max-w-[55%]">
-                {fotoUrl ? (
-                  <img src={fotoUrl} alt="Vista previa de tu fotografía" className="h-12 w-12 shrink-0 rounded-2xl object-cover ring-2 ring-white" />
+                {fotoMostrada ? (
+                  <img src={fotoMostrada} alt="Vista previa de tu fotografía" className="h-12 w-12 shrink-0 rounded-2xl object-cover ring-2 ring-white" />
                 ) : (
                   <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-sage/40 font-serif text-lg font-bold text-forest-deep">
                     {iniciales(datos.nombre)}
@@ -212,6 +224,7 @@ function ProfileForm({ perfil, guardar }) {
                     {foto ? "Cambiar archivo" : "Elegir fotografía"}
                   </label>
                   <input
+                    ref={inputFotoRef}
                     id="perfil-fotografia"
                     type="file"
                     accept="image/jpeg,image/png"

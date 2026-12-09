@@ -173,6 +173,11 @@ export async function actualizarCategoriaAdmin(actor, categoriaId, input, db = s
   if (!input || Array.isArray(input) || typeof input !== "object" || !Object.keys(input).length) {
     throw new AppError(400, "VALIDATION_ERROR", "Indica los cambios para la categoría.");
   }
+  const camposPermitidos = new Set(["nombre", "descripcion", "activa"]);
+  const campoInvalido = Object.keys(input).find((k) => !camposPermitidos.has(k));
+  if (campoInvalido) {
+    throw new AppError(400, "VALIDATION_ERROR", `No se permite modificar el campo ${campoInvalido}.`);
+  }
   if (input.nombre != null && typeof input.nombre !== "string") {
     throw new AppError(400, "VALIDATION_ERROR", "El nombre de la categoría debe ser texto.");
   }
@@ -183,8 +188,8 @@ export async function actualizarCategoriaAdmin(actor, categoriaId, input, db = s
     throw new AppError(400, "VALIDATION_ERROR", "El estado de la categoría debe ser booleano.");
   }
   const nombre = input.nombre != null ? texto(input.nombre, "nombre", { requerido: true, max: 80 }) : null;
-  const descripcion = input.descripcion != null
-    ? (texto(input.descripcion, "descripción", { requerido: false, max: 300 }) ?? "")
+  const descripcion = Object.hasOwn(input, "descripcion")
+    ? (input.descripcion === null ? "" : (texto(input.descripcion, "descripción", { requerido: false, max: 300 }) ?? ""))
     : null;
   const activa = typeof input.activa === "boolean" ? input.activa : null;
 

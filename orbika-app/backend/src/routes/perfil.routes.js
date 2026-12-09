@@ -5,7 +5,7 @@ import { actualizarPerfil } from "../services/perfil.service.js";
 const router = Router();
 router.use(requireAuth);
 router.post("/foto", requireActive, raw({ type: ["image/jpeg", "image/png"], limit: "5mb" }), async (req, res, next) => {
-  try { res.status(201).json(await subirFotoPerfil(req.perfil, req.body, req.get("content-type")?.split(";")[0])); }
+  try { res.status(201).json(await subirFotoPerfil(req.perfil, req.body, req.get("content-type")?.split(";")[0]?.trim().toLowerCase())); }
   catch (error) { next(error); }
 });
 router.get("/", (req, res) => res.json(req.perfil));

@@ -672,7 +672,12 @@ export default function ProductDetail() {
                     min={1}
                     max={producto.stock}
                     value={cantidad}
-                    onChange={(e) => setCantidad(Math.max(1, Math.min(producto.stock, Number(e.target.value))))}
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      if (raw === "") { setCantidad(""); return; }
+                      const num = Number(raw);
+                      if (Number.isFinite(num)) setCantidad(Math.max(1, Math.min(producto.stock, num)));
+                    }}
                     disabled={!puedeComprar}
                     className="w-16 h-10 text-center font-bold text-forest-deep border-y border-gray-300 bg-white focus:outline-none"
                   />
@@ -771,7 +776,7 @@ export default function ProductDetail() {
                     maxLength={300}
                     placeholder="Ej. Calle San Martín 450, cerca al mercado central"
                     value={referencia}
-                    disabled={enviando || verificando}
+                    disabled={!puedeComprar || enviando || verificando}
                     onChange={(event) => {
                       setReferencia(event.target.value);
                       setDestino(null);
@@ -789,7 +794,7 @@ export default function ProductDetail() {
                     selectedPosition={destino}
                     initialQuery={referencia}
                     resetKey={resetPin}
-                    disabled={enviando || verificando}
+                    disabled={!puedeComprar || enviando || verificando}
                     onConfirm={(pin) => {
                       setDestino(pin);
                       if (pin.nombre) setReferencia(pin.nombre.slice(0, 300));
@@ -801,7 +806,7 @@ export default function ProductDetail() {
                   <input
                     type="checkbox"
                     checked={aceptaServiciosMapa}
-                    disabled={enviando || verificando}
+                    disabled={!puedeComprar || enviando || verificando}
                     onChange={(event) => setAceptaServiciosMapa(event.target.checked)}
                     className="mt-0.5 accent-forest"
                   />
@@ -922,7 +927,7 @@ export default function ProductDetail() {
         confirmLabel="Confirmar compra"
         cancelLabel="Revisar"
         loading={enviando}
-        message={`¿Deseas confirmar ${cantidad} unidad(es) de "${producto.nombre}" por S/ ${totalPagar}? Modalidad: ${modalidad === "recojo" ? "recojo en tienda" : "entrega coordinada"}. Pago: ${etiquetaMetodoPago(metodoPago)}. Recojo: ${fechaRecojo ? new Date(fechaHoraLimaAISO(fechaRecojo)).toLocaleString("es-PE", { timeZone: "America/Lima" }) : "sin definir"}. El pedido vence en 6 horas si no se recoge.`}
+        message={`¿Deseas confirmar ${cantidad} unidad(es) de "${producto.nombre}" por S/ ${totalPagar}? Modalidad: ${modalidad === "recojo" ? "recojo en tienda" : "entrega coordinada"}. Pago: ${etiquetaMetodoPago(metodoPago)}. Recojo: ${(() => { const iso = fechaHoraLimaAISO(fechaRecojo); return iso ? new Date(iso).toLocaleString("es-PE", { timeZone: "America/Lima" }) : "sin definir"; })()}. El pedido vence en 6 horas si no se recoge.`}
       />
 
       <Modal isOpen={modalReporteAbierto}

@@ -61,9 +61,13 @@ export default function Navbar() {
   }, [menuAbierto]);
 
   async function manejarSalir() {
-    await cerrarSesion();
-    toast.info("Has cerrado sesión. ¡Esperamos verte pronto!");
-    navigate("/");
+    try {
+      await cerrarSesion();
+      toast.info("Has cerrado sesión. ¡Esperamos verte pronto!");
+      navigate("/");
+    } catch {
+      toast.error("No se pudo cerrar la sesión. Inténtalo nuevamente.");
+    }
   }
 
   const esVendedor = perfil?.rol === "vendedor";
@@ -186,6 +190,13 @@ export default function Navbar() {
                 className={claseEnlaceNavegacion(location.pathname === "/mensajes")}
               >
                 Mensajes
+              </Link>
+              <Link
+                to="/plan-premium"
+                aria-current={location.pathname === "/plan-premium" ? "page" : undefined}
+                className={claseEnlaceNavegacion(location.pathname === "/plan-premium")}
+              >
+                Premium
               </Link>
             </>
           )}

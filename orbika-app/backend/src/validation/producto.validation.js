@@ -50,7 +50,7 @@ export function validarProductoNuevo(input = {}, hoy = fechaHoyLima()) {
     stock: enteroPositivo(input.stock, "stock"),
     pesoUnidadKg: input.pesoUnidadKg == null || input.pesoUnidadKg === ""
       ? null
-      : numeroPositivo(input.pesoUnidadKg, "peso por unidad"),
+      : numeroPositivo(input.pesoUnidadKg, "peso por unidad", { minimo: 0.01, maximo: 9999.99 }),
     zona: texto(input.zona, "zona", { max: 100 }),
     modalidadEntrega: modalidad(input.modalidadEntrega),
     fotoUrl: urlOpcional(input.fotoUrl),

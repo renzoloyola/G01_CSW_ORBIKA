@@ -12,18 +12,24 @@ export function texto(value, nombre, { requerido = true, max = 500 } = {}) {
 }
 
 export function enteroPositivo(value, nombre, { permitirCero = false } = {}) {
+  if (!["number", "string"].includes(typeof value) || (typeof value === "string" && value.trim() === "")) {
+    throw datoInvalido(`El campo ${nombre} debe ser un entero ${permitirCero ? "no negativo" : "positivo"}.`);
+  }
   const numero = Number(value);
   const minimo = permitirCero ? 0 : 1;
-  if (!Number.isInteger(numero) || numero < minimo) {
+  if (!Number.isSafeInteger(numero) || numero < minimo || numero > 2147483647) {
     throw datoInvalido(`El campo ${nombre} debe ser un entero ${permitirCero ? "no negativo" : "positivo"}.`);
   }
   return numero;
 }
 
-export function numeroPositivo(value, nombre) {
-  const numero = Number(value);
-  if (!Number.isFinite(numero) || numero <= 0) {
+export function numeroPositivo(value, nombre, { minimo = 0.01, maximo = 99999999.99 } = {}) {
+  if (!["number", "string"].includes(typeof value) || (typeof value === "string" && value.trim() === "")) {
     throw datoInvalido(`El campo ${nombre} debe ser mayor que cero.`);
+  }
+  const numero = Number(value);
+  if (!Number.isFinite(numero) || numero < minimo || numero > maximo) {
+    throw datoInvalido(`El campo ${nombre} debe ser mayor o igual a ${minimo}.`);
   }
   return numero;
 }

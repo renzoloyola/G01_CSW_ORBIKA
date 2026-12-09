@@ -87,12 +87,14 @@ describe("CU-16: servicio de contacto con vendedor", () => {
   });
 
   it("enriquece la lista de mensajes con producto y perfiles participantes", async () => {
+    const orSpy = vi.fn();
     const db = {
       from: vi.fn((table) => {
         if (table === "mensajes_contacto") {
           const q = {
             select: () => q,
             eq: () => q,
+            or: (expr) => { orSpy(expr); return q; },
             order: async () => ({
               data: [{ id: 1, producto_id: 5, comprador_id: buyer.id, vendedor_id: seller.id, remitente_id: buyer.id, mensaje: "Consulta", creado_en: "2026-11-16T12:00:00Z" }],
               error: null,
@@ -121,6 +123,10 @@ describe("CU-16: servicio de contacto con vendedor", () => {
     expect(mensajes).toHaveLength(1);
     expect(mensajes[0].producto.nombre).toBe("Pan integral");
     expect(mensajes[0].vendedor.nombre_negocio).toBe("Panadería");
+    expect(orSpy).toHaveBeenCalledWith(`comprador_id.eq.${buyer.id},vendedor_id.eq.${buyer.id}`);
+
+    await listarMensajes(seller, {}, db);
+    expect(orSpy).toHaveBeenLastCalledWith(`comprador_id.eq.${seller.id},vendedor_id.eq.${seller.id}`);
   });
 });
 

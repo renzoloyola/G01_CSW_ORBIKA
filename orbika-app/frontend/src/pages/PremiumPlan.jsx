@@ -144,7 +144,7 @@ export default function PremiumPlan() {
         </div>
       )}
 
-      {!cargando && (
+      {!cargando && !error && (
         <>
           {esPremium && (
             <div className="bg-amber/15 border-2 border-amber/50 rounded-3xl p-6 mb-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -183,8 +183,10 @@ export default function PremiumPlan() {
                 return (
                   <div
                     key={plan.id}
-                    onClick={() => setPlanSeleccionado(plan.id)}
-                    className={`rounded-3xl p-6 border-2 transition-all cursor-pointer flex flex-col justify-between ${
+                    onClick={() => { if (!ocupado && !DEMO_MODE) setPlanSeleccionado(plan.id); }}
+                    className={`rounded-3xl p-6 border-2 transition-all flex flex-col justify-between ${
+                      DEMO_MODE || ocupado ? "cursor-not-allowed opacity-75" : "cursor-pointer"
+                    } ${
                       activo
                         ? "bg-card border-forest shadow-card -translate-y-0.5"
                         : "bg-paper-warm/70 border-sage/40 hover:border-moss/60"
@@ -200,6 +202,7 @@ export default function PremiumPlan() {
                           name="plan"
                           value={plan.id}
                           checked={activo}
+                          disabled={ocupado || DEMO_MODE}
                           onChange={() => setPlanSeleccionado(plan.id)}
                           aria-label={plan.nombre}
                           className="accent-forest w-4 h-4"

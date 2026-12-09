@@ -18,12 +18,12 @@ export async function comprobarSprints56({ origin, setup, login, root }) {
         await t.page.getByLabel("Ubicación del negocio", {exact:true}).fill("Tacna");
       } else assert.equal(await t.page.getByLabel("Nombre del negocio", {exact:true}).count(),0);
       t.state.profileError = true;
-      await t.page.getByRole("button", {name:"Guardar cambios",exact:true}).click();
+      await t.page.getByRole("button", {name:"Guardar mis cambios",exact:true}).click();
       await t.page.getByRole("alert").getByText("No se pudo guardar el perfil", {exact:true}).waitFor();
       t.state.profileError = false;
       await t.page.locator('input[type="file"]').setInputFiles({name:"perfil.png",mimeType:"image/png",buffer:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aMesAAAAASUVORK5CYII=","base64")});
-      await t.page.getByRole("button", {name:"Guardar cambios",exact:true}).click();
-      await t.page.getByText("Tu perfil se actualizó correctamente.",{exact:true}).waitFor();
+      await t.page.getByRole("button", {name:"Guardar mis cambios",exact:true}).click();
+      await t.page.getByText("Tus cambios quedaron guardados. ¡Gracias por mantener tu perfil al día!",{exact:true}).waitFor();
       await t.page.reload();
       await t.page.getByLabel("Nombre completo",{exact:true}).waitFor();
       assert.equal(await t.page.getByLabel("Nombre completo",{exact:true}).inputValue(),"Perfil actualizado");

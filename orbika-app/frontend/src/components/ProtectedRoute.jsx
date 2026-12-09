@@ -7,8 +7,11 @@ export default function ProtectedRoute({ children, rolRequerido }) {
 
   if (cargando) return <div className="text-center py-20 text-gray-500">Cargando…</div>;
   if (!usuario) return <Navigate to="/iniciar-sesion" replace />;
-  if (rolRequerido && perfil?.rol !== rolRequerido) {
-    return <Navigate to="/" replace />;
+  if (rolRequerido) {
+    const permitidos = Array.isArray(rolRequerido) ? rolRequerido : [rolRequerido];
+    if (!permitidos.includes(perfil?.rol)) {
+      return <Navigate to="/" replace />;
+    }
   }
   return children;
 }
